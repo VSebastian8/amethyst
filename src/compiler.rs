@@ -14,6 +14,7 @@ pub fn read_and_compile(
     mut automaton: Rc<str>,
     memory: u64,
     debug: bool,
+    _verbosity: i32,
 ) -> Result<(), Vec<info::ErrorInfo>> {
     let Ast {
         automata,

@@ -15,10 +15,11 @@ pub struct Interpreter {
     pub state: Rc<str>,
     left: Vec<char>,
     right: Vec<char>,
+    pub verbosity: i32,
 }
 
 impl Interpreter {
-    pub fn new() -> Self {
+    pub fn new(verbosity: i32) -> Self {
         Interpreter {
             initial_states: HashMap::new(),
             final_states: HashMap::new(),
@@ -26,6 +27,7 @@ impl Interpreter {
             state: "".into(),
             left: Vec::new(),
             right: Vec::new(),
+            verbosity,
         }
     }
 
@@ -119,6 +121,15 @@ impl Interpreter {
             // Will be impossible if we insert default case _ => sink
             panic!("No transition for symbol {} and state {}", sym, self.state);
         }
+        if self.verbosity == 2 {
+            print!(" ");
+        }
+        if self.verbosity > 1 {
+            print!("-> {}", self.state);
+        }
+        if self.verbosity > 2 {
+            println!(": {}", self.tape());
+        }
     }
 
     pub fn set_start(&mut self, automaton: &str) -> Result<(), String> {
@@ -152,19 +163,33 @@ impl Interpreter {
         };
         self.set_start(&automaton)?;
         self.set_input(input)?;
-        println!("Running automaton {} on {}", automaton, self.tape());
+        if self.verbosity > 0 && self.verbosity < 3 {
+            println!("Running automaton {} on {}", automaton, self.tape());
+        }
+        if self.verbosity > 1 {
+            print!("-> {}", self.state);
+        }
+        if self.verbosity > 2 {
+            println!(": {}", self.tape());
+        }
         loop {
             self.step();
             if self.final_states.contains_key(&self.state) {
-                println!(
-                    "{}: reached final state {}",
+                if self.verbosity == 2 {
+                    println!();
+                }
+                if self.verbosity > 0 && self.verbosity < 3 {
+                    println!("End tape: {}", self.tape());
+                }
+                print!(
+                    "{}",
                     if self.final_states[&self.state] {
                         "Accept"
                     } else {
                         "Reject"
-                    },
-                    self.state
+                    }
                 );
+                println!();
                 break;
             }
         }
@@ -173,7 +198,7 @@ impl Interpreter {
 
     pub fn tape(&self) -> String {
         format!(
-            "..@{}|{}|@..",
+            "..@{}|^{}|@..",
             self.left
                 .iter()
                 .flat_map(|sym| ['|', *sym])

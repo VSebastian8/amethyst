@@ -6,8 +6,8 @@ automaton validator() {
     }
     -- Just consumed 1 A
     state q1 {
-        A / A, R -> q1;
-        Y / Y, R -> q1;
+        A / A, R -> q0;
+        Y / Y, R -> q1
         B / Y, R -> q2; -- consume first B
         _ / _, N -> false;
     }

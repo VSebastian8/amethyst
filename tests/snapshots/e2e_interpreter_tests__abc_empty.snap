@@ -1,0 +1,22 @@
+---
+source: tests/e2e_interpreter_tests.rs
+info:
+  program: geode
+  args:
+    - run
+    - tests/fixtures/abc.myst
+    - "--tape"
+    - ""
+    - "-v"
+    - "3"
+---
+success: true
+exit_code: 0
+----- stdout -----
+-> q0: ..@|^|@..
+-> no_more_a: ..@|^@|@..
+-> clean: ..@|^@|@|@..
+-> true: ..@|@|^@|@..
+Accept
+
+----- stderr -----

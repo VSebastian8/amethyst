@@ -7,7 +7,7 @@ pub fn main() {
     println!("< Amethyst Interpreter v2 >");
     println!("<------------------------->");
     println!();
-    let mut interpreter = Interpreter::new();
+    let mut interpreter = Interpreter::new(0);
     let mut last_file: Option<String> = None;
 
     loop {
@@ -105,11 +105,20 @@ pub fn main() {
                 println!("{}", interpreter.tape());
             }
             ":verbosity" | ":v" => {
-                println!("Verbosity not yet implemented");
+                if input_parts.len() != 2 {
+                    println!("Usage: :load <verbosity_level>");
+                    continue;
+                }
+                let Ok(verbosity): Result<i32, _> = input_parts[1].parse() else {
+                    println!("Verbosity level must be an integer");
+                    continue;
+                };
+                interpreter.verbosity = verbosity;
+                println!("Set verbosity to {}", verbosity);
             }
             other => {
                 println!(
-                    "Unrecognized comman {}, use :help to see available commands",
+                    "Unrecognized command {}, use :help to see available commands",
                     other
                 );
             }

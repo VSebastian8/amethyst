@@ -1,0 +1,19 @@
+---
+source: tests/e2e_interpreter_tests.rs
+info:
+  program: geode
+  args:
+    - run
+    - tests/fixtures/unicorn.myst
+    - "--tape"
+    - ABCDEF
+    - "-v"
+    - "3"
+---
+success: false
+exit_code: 1
+----- stdout -----
+Loading file tests/fixtures/unicorn.myst failed, encountered errors:
+No such file or directory (os error 2)
+
+----- stderr -----

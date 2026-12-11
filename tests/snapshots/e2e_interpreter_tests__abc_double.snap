@@ -1,0 +1,52 @@
+---
+source: tests/e2e_interpreter_tests.rs
+info:
+  program: geode
+  args:
+    - run
+    - tests/fixtures/abc.myst
+    - "--tape"
+    - AABBCC
+    - "-v"
+    - "3"
+---
+success: true
+exit_code: 0
+----- stdout -----
+-> q0: ..@|^A|A|B|B|C|C|@..
+-> q1: ..@|X|^A|B|B|C|C|@..
+-> q1: ..@|X|A|^B|B|C|C|@..
+-> q2: ..@|X|A|Y|^B|C|C|@..
+-> q2: ..@|X|A|Y|B|^C|C|@..
+-> q3: ..@|X|A|Y|B|^Z|C|@..
+-> q3: ..@|X|A|Y|^B|Z|C|@..
+-> q3: ..@|X|A|^Y|B|Z|C|@..
+-> q3: ..@|X|^A|Y|B|Z|C|@..
+-> q3: ..@|^X|A|Y|B|Z|C|@..
+-> q0: ..@|X|^A|Y|B|Z|C|@..
+-> q1: ..@|X|X|^Y|B|Z|C|@..
+-> q1: ..@|X|X|Y|^B|Z|C|@..
+-> q2: ..@|X|X|Y|Y|^Z|C|@..
+-> q2: ..@|X|X|Y|Y|Z|^C|@..
+-> q3: ..@|X|X|Y|Y|Z|^Z|@..
+-> q3: ..@|X|X|Y|Y|^Z|Z|@..
+-> q3: ..@|X|X|Y|^Y|Z|Z|@..
+-> q3: ..@|X|X|^Y|Y|Z|Z|@..
+-> q3: ..@|X|^X|Y|Y|Z|Z|@..
+-> q0: ..@|X|X|^Y|Y|Z|Z|@..
+-> no_more_a: ..@|X|X|^Y|Y|Z|Z|@..
+-> no_more_a: ..@|X|X|Y|^Y|Z|Z|@..
+-> no_more_a: ..@|X|X|Y|Y|^Z|Z|@..
+-> no_more_a: ..@|X|X|Y|Y|Z|^Z|@..
+-> no_more_a: ..@|X|X|Y|Y|Z|Z|^|@..
+-> clean: ..@|X|X|Y|Y|Z|^Z|@|@..
+-> clean: ..@|X|X|Y|Y|^Z|C|@|@..
+-> clean: ..@|X|X|Y|^Y|C|C|@|@..
+-> clean: ..@|X|X|^Y|B|C|C|@|@..
+-> clean: ..@|X|^X|B|B|C|C|@|@..
+-> clean: ..@|^X|A|B|B|C|C|@|@..
+-> clean: ..@|^@|A|A|B|B|C|C|@|@..
+-> true: ..@|@|^A|A|B|B|C|C|@|@..
+Accept
+
+----- stderr -----

@@ -1,0 +1,20 @@
+---
+source: tests/e2e_interpreter_tests.rs
+info:
+  program: geode
+  args:
+    - run
+    - tests/fixtures/sample.myst
+    - "--tape"
+    - "0101"
+    - "-v"
+    - "3"
+---
+success: true
+exit_code: 0
+----- stdout -----
+-> q0: ..@|^0|1|0|1|@..
+-> q2: ..@|^0|1|0|1|@..
+Reject
+
+----- stderr -----

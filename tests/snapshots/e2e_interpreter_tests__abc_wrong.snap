@@ -1,0 +1,30 @@
+---
+source: tests/e2e_interpreter_tests.rs
+info:
+  program: geode
+  args:
+    - run
+    - tests/fixtures/abc.myst
+    - "--tape"
+    - AABCC
+    - "-v"
+    - "3"
+---
+success: true
+exit_code: 0
+----- stdout -----
+-> q0: ..@|^A|A|B|C|C|@..
+-> q1: ..@|X|^A|B|C|C|@..
+-> q1: ..@|X|A|^B|C|C|@..
+-> q2: ..@|X|A|Y|^C|C|@..
+-> q3: ..@|X|A|Y|^Z|C|@..
+-> q3: ..@|X|A|^Y|Z|C|@..
+-> q3: ..@|X|^A|Y|Z|C|@..
+-> q3: ..@|^X|A|Y|Z|C|@..
+-> q0: ..@|X|^A|Y|Z|C|@..
+-> q1: ..@|X|X|^Y|Z|C|@..
+-> q1: ..@|X|X|Y|^Z|C|@..
+-> false: ..@|X|X|Y|^Z|C|@..
+Reject
+
+----- stderr -----

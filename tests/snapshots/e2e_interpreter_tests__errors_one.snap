@@ -1,0 +1,44 @@
+---
+source: tests/e2e_interpreter_tests.rs
+info:
+  program: geode
+  args:
+    - run
+    - tests/fixtures/errors.myst
+    - "--tape"
+    - HMMM
+    - "-v"
+    - "3"
+---
+success: false
+exit_code: 1
+----- stdout -----
+Loading file tests/fixtures/errors.myst failed, encountered errors:
+At line 3, columns 13 - 17:
+Expected keyword `state`, found stat
+At line 3, columns 21 - 22:
+Missing state declaration
+At line 4, columns 9 - 10:
+Expected symbol, found a
+At line 10, columns 23 - 23:
+Missing `;`
+At line 14, columns 5 - 11:
+Expected keyword `state`, found static
+At line 16, columns 12 - 13:
+Expected `/`, found B
+At line 18, columns 16 - 17:
+Expected move symbol, found A
+At line 22, columns 12 - 15:
+Malformed identifier q?3, allowed symbols a-z, 0-9 and _
+At line 22, columns 16 - 17:
+Missing state declaration
+At line 24, columns 9 - 10:
+Expected symbol, found ?
+At line 26, columns 23 - 23:
+Missing `;`
+At line 29, columns 15 - 21:
+Malformed identifier pla?ce, allowed symbols a-z, 0-9 and _
+At line 9, columns 21 - 23:
+Unknown state q0
+
+----- stderr -----

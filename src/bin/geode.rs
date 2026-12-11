@@ -8,12 +8,10 @@ use clap::Parser;
 
 fn main() {
     let args = Cli::parse();
-
-    let mut interpreter = Interpreter::new();
-
     match args.command {
         Command::Test { ref input } => {
             // Instantiate the interpreter with all automata
+            let mut interpreter = Interpreter::new(0);
             if let Err(errors) = interpreter.load_all(input.as_str()) {
                 println!("Loading file {} failed, encountered errors:", input);
                 for e in errors {
@@ -22,27 +20,8 @@ fn main() {
                 }
                 std::process::exit(1);
             }
+            println!("Ok, no errors found");
         }
-        Command::Run {
-            ref input,
-            ref start,
-            ..
-        } => {
-            // Instantiate the interpreter with starting automaton
-            if let Err(errors) = interpreter.load(input.as_str(), start.clone().into()) {
-                println!("Loading file {} failed, encountered errors:", input);
-                for e in errors {
-                    e.print_context();
-                    println!("{}", e.error);
-                }
-                std::process::exit(1);
-            }
-        }
-        _ => {}
-    }
-
-    match args.command {
-        Command::Test { .. } => println!("Ok, no errors found"),
         Command::List { input, all, desc } => match gem::load_ast(&input) {
             Err(err) => {
                 println!("Error: {}", err.error);
@@ -71,7 +50,23 @@ fn main() {
                 }
             }
         },
-        Command::Run { start, tape, .. } => {
+        Command::Run {
+            input,
+            start,
+            tape,
+            verbosity,
+        } => {
+            // Instantiate the interpreter with starting automaton
+            let mut interpreter = Interpreter::new(verbosity);
+            if let Err(errors) = interpreter.load(input.as_str(), start.clone().into()) {
+                println!("Loading file {} failed, encountered errors:", input);
+                for e in errors {
+                    e.print_context();
+                    println!("{}", e.error);
+                }
+                std::process::exit(1);
+            }
+            // Run the interpreter on the input symbols
             if let Err(e) = interpreter.run(&start.as_str(), &tape.as_str()) {
                 println!("Error: {}", e);
                 std::process::exit(1);
@@ -87,11 +82,13 @@ fn main() {
             input,
             start,
             memory,
-            verbosity: _,
+            verbosity,
             debug,
         } => {
             // Compile the amethyst code and report possible errors
-            if let Err(errors) = read_and_compile(&input, start.into(), memory as u64, debug) {
+            if let Err(errors) =
+                read_and_compile(&input, start.into(), memory as u64, debug, verbosity)
+            {
                 println!("Compiling file {} failed, encountered errors:", input);
                 for e in errors {
                     e.print_context();
