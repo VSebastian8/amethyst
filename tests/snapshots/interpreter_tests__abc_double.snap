@@ -1,0 +1,22 @@
+---
+source: tests/interpreter_tests.rs
+info:
+  program: geode
+  args:
+    - run
+    - tests/fixtures/abc.myst
+    - "--tape"
+    - AABBCC
+    - "-v"
+    - "2"
+---
+success: true
+exit_code: 0
+----- stdout -----
+Automaton: validator
+Start tape: ..@|^A|A|B|B|C|C|@..
+-> q0 -> q1 -> q1 -> q2 -> q2 -> q3 -> q3 -> q3 -> q3 -> q3 -> q0 -> q1 -> q1 -> q2 -> q2 -> q3 -> q3 -> q3 -> q3 -> q3 -> q0 -> no_more_a -> no_more_a -> no_more_a -> no_more_a -> no_more_a -> clean -> clean -> clean -> clean -> clean -> clean -> clean -> true 
+End tape: ..@|@|^A|A|B|B|C|C|@|@..
+Accept
+
+----- stderr -----

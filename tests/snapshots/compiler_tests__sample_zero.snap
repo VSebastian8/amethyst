@@ -1,0 +1,16 @@
+---
+source: tests/compiler_tests.rs
+info:
+  program: main
+  args:
+    - "0123"
+---
+success: true
+exit_code: 0
+----- stdout -----
+Automaton: main
+-> q0: ..@|^0|1|2|3|@..
+-> q2: ..@|^0|1|2|3|@..
+Reject
+
+----- stderr -----

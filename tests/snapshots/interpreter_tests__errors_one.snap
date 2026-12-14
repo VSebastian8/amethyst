@@ -1,5 +1,5 @@
 ---
-source: tests/e2e_interpreter_tests.rs
+source: tests/interpreter_tests.rs
 info:
   program: geode
   args:

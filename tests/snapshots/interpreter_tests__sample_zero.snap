@@ -1,0 +1,21 @@
+---
+source: tests/interpreter_tests.rs
+info:
+  program: geode
+  args:
+    - run
+    - tests/fixtures/sample.myst
+    - "--tape"
+    - "0101"
+    - "-v"
+    - "1"
+---
+success: true
+exit_code: 0
+----- stdout -----
+Automaton: main
+Start tape: ..@|^0|1|0|1|@..
+End tape: ..@|^0|1|0|1|@..
+Reject
+
+----- stderr -----

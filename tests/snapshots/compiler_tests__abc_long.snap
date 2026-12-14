@@ -1,18 +1,14 @@
 ---
-source: tests/e2e_interpreter_tests.rs
+source: tests/compiler_tests.rs
 info:
-  program: geode
+  program: main
   args:
-    - run
-    - tests/fixtures/abc.myst
-    - "--tape"
     - AAAAABBBBBCCCCC
-    - "-v"
-    - "3"
 ---
 success: true
 exit_code: 0
 ----- stdout -----
+Automaton: validator
 -> q0: ..@|^A|A|A|A|A|B|B|B|B|B|C|C|C|C|C|@..
 -> q1: ..@|X|^A|A|A|A|B|B|B|B|B|C|C|C|C|C|@..
 -> q1: ..@|X|A|^A|A|A|B|B|B|B|B|C|C|C|C|C|@..
@@ -134,7 +130,7 @@ exit_code: 0
 -> no_more_a: ..@|X|X|X|X|X|Y|Y|Y|Y|Y|Z|Z|^Z|Z|Z|@..
 -> no_more_a: ..@|X|X|X|X|X|Y|Y|Y|Y|Y|Z|Z|Z|^Z|Z|@..
 -> no_more_a: ..@|X|X|X|X|X|Y|Y|Y|Y|Y|Z|Z|Z|Z|^Z|@..
--> no_more_a: ..@|X|X|X|X|X|Y|Y|Y|Y|Y|Z|Z|Z|Z|Z|^|@..
+-> no_more_a: ..@|X|X|X|X|X|Y|Y|Y|Y|Y|Z|Z|Z|Z|Z|^@..
 -> clean: ..@|X|X|X|X|X|Y|Y|Y|Y|Y|Z|Z|Z|Z|^Z|@|@..
 -> clean: ..@|X|X|X|X|X|Y|Y|Y|Y|Y|Z|Z|Z|^Z|C|@|@..
 -> clean: ..@|X|X|X|X|X|Y|Y|Y|Y|Y|Z|Z|^Z|C|C|@|@..

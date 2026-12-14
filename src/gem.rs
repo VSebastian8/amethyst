@@ -8,6 +8,7 @@ use crate::info::{Error, ErrorInfo};
 use crate::lexer::Lexer;
 use crate::parser::Parser;
 use std::fs;
+use std::path::Path;
 
 pub fn parse_cst(code: &str) -> Cst {
     let mut lexer = Lexer::new(code);
@@ -23,8 +24,8 @@ pub fn parse_ast(code: &str) -> Ast {
     desugarer.desugar(cst)
 }
 
-pub fn load_ast(filename: &str) -> Result<Ast, ErrorInfo> {
-    fs::read_to_string(filename)
+pub fn load_ast(file: &Path) -> Result<Ast, ErrorInfo> {
+    fs::read_to_string(file)
         .map(|code| parse_ast(&code))
         .map_err(|err| ErrorInfo {
             error: Error::Other {

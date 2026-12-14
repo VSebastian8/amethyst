@@ -1,5 +1,5 @@
 -- Simple automaton for testing
-automaton main(){
+automaton main() {
     initial state q0 {
         0 / 0, N -> q2;
         _ / A, R -> q1;

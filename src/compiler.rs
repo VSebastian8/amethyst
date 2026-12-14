@@ -7,29 +7,27 @@ use crate::{codegen::*, info};
 
 use std::collections::HashMap;
 use std::fs;
+use std::path::Path;
 use std::rc::Rc;
 
 pub fn read_and_compile(
-    filename: &String,
-    mut automaton: Rc<str>,
+    input: &Path,
+    output: &Path,
+    start: Option<String>,
     memory: u64,
     debug: bool,
-    _verbosity: i32,
+    verbosity: i32,
 ) -> Result<(), Vec<info::ErrorInfo>> {
     let Ast {
         automata,
         errors: syntax_errors,
-    } = match load_ast(filename) {
+    } = match load_ast(input) {
         Ok(ast) => ast,
         Err(err) => return Err(vec![err]),
     };
-    if automaton.as_ref() == "main"
-        && automata
-            .iter()
-            .all(|auto| auto.name.name.as_ref() != "main")
-    {
-        automaton = automata[0].name.name.clone();
-    }
+    let automaton = start
+        .map(|a| a.into())
+        .unwrap_or(automata[0].name.name.clone());
     let ir = flatten_automaton(automata, automaton.clone());
     let errors: Vec<_> = syntax_errors
         .into_iter()
@@ -38,12 +36,19 @@ pub fn read_and_compile(
     if !errors.is_empty() {
         return Err(errors);
     } else {
-        compile(automaton, ir, memory, debug);
+        compile(output, ir, automaton, memory, debug, verbosity);
         Ok(())
     }
 }
 
-pub fn compile(name: Rc<str>, ir: FAIR, memory: u64, debug: bool) {
+pub fn compile(
+    output: &Path,
+    ir: FAIR,
+    automaton: Rc<str>,
+    memory: u64,
+    debug: bool,
+    verbosity: i32,
+) {
     //    Layout, in order: [ELF headers] [write_char] [exit] [_start] [tape] [strings] [compiled program]
     let write_str_addr = BASE_ADDR + HEADER_SIZE;
     let exit_addr = write_str_addr + WRITE_STR.len() as u64;
@@ -54,22 +59,21 @@ pub fn compile(name: Rc<str>, ir: FAIR, memory: u64, debug: bool) {
     // All printed strings
     let mut string_table: Vec<u8> = Vec::new();
     let mut string_addrs: HashMap<Rc<str>, (u64, usize)> = HashMap::new();
-    let mut strings: Vec<Rc<str>> = Vec::from([
-        "\n",
-        "->",
-        "|",
-        "@",
-        "..",
-        " ",
-        "State ",
-        "Accepted by final state ",
-        "Rejected by final state ",
-        "Invalid character `",
-        "` in input!",
-    ])
-    .iter()
-    .map(|s| (*s).into())
-    .collect();
+    let mut strings: Vec<Rc<str>> =
+        Vec::from(["\n", "->", "|", "^", "@", "..", " ", ":"].map(|s| (*s).into()));
+    strings.extend(
+        [
+            "Accept",
+            "Reject",
+            "Invalid character `",
+            "` in input!",
+            "Automaton: ",
+            "Start tape: ",
+            "End tape: ",
+        ]
+        .map(|s| (*s).into()),
+    );
+    strings.push(automaton.clone());
     strings.push(format!("Memory limit {} exceeded!\n", memory).into());
     strings.extend(ir.transition_states.clone().into_iter());
     strings.extend(ir.accept_states.clone().into_iter());
@@ -94,12 +98,14 @@ pub fn compile(name: Rc<str>, ir: FAIR, memory: u64, debug: bool) {
     // Compile the program with Cranelift
     let compiled_program = compile_program(
         ir,
+        automaton,
         memory,
         tape_addr,
         write_str_addr,
         exit_addr,
         string_addrs,
         debug,
+        verbosity,
     );
 
     // Assemble the final segment contents, then hand-write the ELF wrapper around it.
@@ -115,15 +121,14 @@ pub fn compile(name: Rc<str>, ir: FAIR, memory: u64, debug: bool) {
     let elf_bytes = build_executable(&code, entry_offset);
 
     // Write the file and mark it executable
-    let out_path = name.as_ref();
-    fs::write(out_path, &elf_bytes).expect("failed to write output file");
+    fs::write(output, &elf_bytes).expect("failed to write output file");
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let mut perms = fs::metadata(out_path).unwrap().permissions();
+        let mut perms = fs::metadata(output).unwrap().permissions();
         perms.set_mode(0o755);
-        fs::set_permissions(out_path, perms).unwrap();
+        fs::set_permissions(output, perms).unwrap();
     }
 
-    println!("Succesfully compiled ./{out_path}");
+    println!("Succesfully compiled ./{}", output.display());
 }

@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::path::Path;
 use std::rc::Rc;
 
 use crate::ast::Ast;
@@ -87,21 +88,30 @@ impl Interpreter {
         Ok(())
     }
 
-    pub fn load(&mut self, filename: &str, automaton: Rc<str>) -> Result<(), Vec<ErrorInfo>> {
-        match gem::load_ast(filename) {
+    pub fn load(&mut self, file: &Path, automaton: Rc<str>) -> Result<(), Vec<ErrorInfo>> {
+        match gem::load_ast(file) {
             Ok(program) => self.load_automaton(program, automaton),
             Err(err) => Err(vec![err]),
         }
     }
 
-    pub fn load_all(&mut self, filename: &str) -> Result<(), Vec<ErrorInfo>> {
-        match gem::load_ast(filename) {
+    pub fn load_all(&mut self, file: &Path) -> Result<(), Vec<ErrorInfo>> {
+        match gem::load_ast(file) {
             Ok(program) => self.load_program(program),
             Err(err) => Err(vec![err]),
         }
     }
 
     pub fn step(&mut self) {
+        if self.verbosity > 1 {
+            print!("-> {}", self.state);
+        }
+        if self.verbosity == 2 {
+            print!(" ");
+        }
+        if self.verbosity > 2 {
+            println!(": {}", self.tape());
+        }
         let trans = &self.transitions[&self.state];
         let sym = self.right.pop().unwrap_or('@');
         // println!("State {} Sym {}", self.state, sym);
@@ -120,15 +130,6 @@ impl Interpreter {
         } else {
             // Will be impossible if we insert default case _ => sink
             panic!("No transition for symbol {} and state {}", sym, self.state);
-        }
-        if self.verbosity == 2 {
-            print!(" ");
-        }
-        if self.verbosity > 1 {
-            print!("-> {}", self.state);
-        }
-        if self.verbosity > 2 {
-            println!(": {}", self.tape());
         }
     }
 
@@ -163,25 +164,29 @@ impl Interpreter {
         };
         self.set_start(&automaton)?;
         self.set_input(input)?;
-        if self.verbosity > 0 && self.verbosity < 3 {
-            println!("Running automaton {} on {}", automaton, self.tape());
+        if self.verbosity > 0 {
+            println!("Automaton: {}", automaton);
+            if self.verbosity < 3 {
+                println!("Start tape: {}", self.tape());
+            }
         }
-        if self.verbosity > 1 {
-            print!("-> {}", self.state);
-        }
-        if self.verbosity > 2 {
-            println!(": {}", self.tape());
-        }
+
         loop {
             self.step();
             if self.final_states.contains_key(&self.state) {
+                if self.verbosity > 1 {
+                    print!("-> {}", self.state);
+                }
                 if self.verbosity == 2 {
-                    println!();
+                    println!(" ");
+                }
+                if self.verbosity > 2 {
+                    println!(": {}", self.tape());
                 }
                 if self.verbosity > 0 && self.verbosity < 3 {
                     println!("End tape: {}", self.tape());
                 }
-                print!(
+                println!(
                     "{}",
                     if self.final_states[&self.state] {
                         "Accept"
@@ -189,7 +194,6 @@ impl Interpreter {
                         "Reject"
                     }
                 );
-                println!();
                 break;
             }
         }
@@ -217,6 +221,4 @@ impl Interpreter {
             .keys()
             .for_each(|automaton| println!("- {}", automaton));
     }
-
-    pub fn describe() {}
 }

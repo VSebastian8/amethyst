@@ -1,5 +1,6 @@
 use clap::builder::styling;
 use clap::*;
+use std::path::PathBuf;
 
 const STYLES: styling::Styles = styling::Styles::styled()
     .header(styling::AnsiColor::Green.on_default().bold())
@@ -23,7 +24,7 @@ pub enum Command {
     #[command(aliases=["r"])]
     Run {
         /// Amethyst input file (.myst)
-        input: String,
+        input: PathBuf,
         /// Turing Machine to execute
         #[arg(long, short, value_name = "AUTOMATON", default_value = "main")]
         start: String,
@@ -44,13 +45,13 @@ pub enum Command {
     #[command(aliases=["t"])]
     Test {
         /// Amethyst input file (.myst)
-        input: String,
+        input: PathBuf,
     },
     /// Lists all available automata
     #[command(aliases=["ls"])]
     List {
         /// Amethyst input file (.myst)
-        input: String,
+        input: PathBuf,
         /// List both automata and their states
         #[arg(long, short)]
         all: bool,
@@ -69,18 +70,21 @@ pub enum Command {
     #[command(aliases=["c"])]
     Compile {
         /// Amethyst input file (.myst)
-        input: String,
+        input: PathBuf,
+        /// Output executable path
+        #[arg(short, long)]
+        output: Option<PathBuf>,
         /// Turing Machine to compile
-        #[arg(long, short, value_name = "AUTOMATON", default_value = "main")]
-        start: String,
+        #[arg(long, short, value_name = "AUTOMATON")]
+        start: Option<String>,
         /// Maximum tape size
         #[arg(long, short, default_value = "256")]
         memory: usize,
-        /// Verbosity level
-        #[arg(long, short, default_value = "0")]
-        verbosity: i32,
         /// Prints debug information
         #[arg(long, short)]
         debug: bool,
+        /// Verbosity level
+        #[arg(long, short, default_value = "0")]
+        verbosity: i32,
     },
 }

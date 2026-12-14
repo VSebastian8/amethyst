@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use amethyst::ast::Ast;
 use amethyst::cli::{Cli, Command};
 use amethyst::compiler::read_and_compile;
@@ -12,8 +14,11 @@ fn main() {
         Command::Test { ref input } => {
             // Instantiate the interpreter with all automata
             let mut interpreter = Interpreter::new(0);
-            if let Err(errors) = interpreter.load_all(input.as_str()) {
-                println!("Loading file {} failed, encountered errors:", input);
+            if let Err(errors) = interpreter.load_all(input) {
+                println!(
+                    "Loading file {} failed, encountered errors:",
+                    input.display()
+                );
                 for e in errors {
                     e.print_context();
                     println!("{}", e.error);
@@ -58,8 +63,11 @@ fn main() {
         } => {
             // Instantiate the interpreter with starting automaton
             let mut interpreter = Interpreter::new(verbosity);
-            if let Err(errors) = interpreter.load(input.as_str(), start.clone().into()) {
-                println!("Loading file {} failed, encountered errors:", input);
+            if let Err(errors) = interpreter.load(&input, start.clone().into()) {
+                println!(
+                    "Loading file {} failed, encountered errors:",
+                    input.display()
+                );
                 for e in errors {
                     e.print_context();
                     println!("{}", e.error);
@@ -84,12 +92,21 @@ fn main() {
             memory,
             verbosity,
             debug,
+            output,
         } => {
             // Compile the amethyst code and report possible errors
-            if let Err(errors) =
-                read_and_compile(&input, start.into(), memory as u64, debug, verbosity)
-            {
-                println!("Compiling file {} failed, encountered errors:", input);
+            if let Err(errors) = read_and_compile(
+                &input,
+                &output.unwrap_or_else(|| PathBuf::from(start.clone().unwrap_or("main".into()))),
+                start,
+                memory as u64,
+                debug,
+                verbosity,
+            ) {
+                println!(
+                    "Compiling file {} failed, encountered errors:",
+                    input.display()
+                );
                 for e in errors {
                     e.print_context();
                     println!("{}", e.error);

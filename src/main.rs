@@ -1,6 +1,7 @@
 use amethyst::interpreter::Interpreter;
 use std::io;
 use std::io::Write;
+use std::path::PathBuf;
 
 // REPL for the interpreter
 pub fn main() {
@@ -49,7 +50,7 @@ pub fn main() {
                 }
 
                 let filename = input_parts[1];
-                if let Err(errors) = interpreter.load_all(filename) {
+                if let Err(errors) = interpreter.load_all(&PathBuf::from(filename)) {
                     println!("Loading program failed, encountered errors:");
                     for e in errors {
                         e.print_context();
@@ -62,15 +63,15 @@ pub fn main() {
             }
             ":reload" | ":r" => match last_file {
                 None => println!("No file to reload"),
-                Some(ref file) => {
-                    if let Err(errors) = interpreter.load_all(&file) {
+                Some(ref filename) => {
+                    if let Err(errors) = interpreter.load_all(&PathBuf::from(filename)) {
                         println!("Loading program failed, encountered errors:");
                         for e in errors {
                             e.print_context();
                             println!("{}", e.error);
                         }
                     } else {
-                        println!("Program reloaded from {}", file);
+                        println!("Program reloaded from {}", filename);
                     }
                 }
             },

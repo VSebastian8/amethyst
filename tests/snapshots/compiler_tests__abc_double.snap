@@ -1,0 +1,16 @@
+---
+source: tests/compiler_tests.rs
+info:
+  program: main
+  args:
+    - AABBCC
+---
+success: true
+exit_code: 0
+----- stdout -----
+Automaton: validator
+Start tape: ..@|^A|A|B|B|C|C|@..
+End tape: ..@|@|^A|A|B|B|C|C|@|@..
+Accept
+
+----- stderr -----

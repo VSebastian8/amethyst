@@ -1,5 +1,5 @@
 ---
-source: tests/e2e_interpreter_tests.rs
+source: tests/interpreter_tests.rs
 info:
   program: geode
   args:
@@ -13,6 +13,7 @@ info:
 success: true
 exit_code: 0
 ----- stdout -----
+Automaton: validator
 -> q0: ..@|^|@..
 -> no_more_a: ..@|^@|@..
 -> clean: ..@|^@|@|@..

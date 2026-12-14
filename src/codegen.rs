@@ -52,6 +52,7 @@ impl FuncWriter for LabelledWriter {
 
 struct CodeGen<'a> {
     ir: FAIR,
+    automaton: Rc<str>,
     memory: u64,
     tape_addr: i32,
     write_str_addr: u64,
@@ -71,6 +72,7 @@ struct CodeGen<'a> {
     cursor: Variable,
     index: Variable,
     cells: Variable,
+    verbosity: i32,
 }
 
 impl<'a> CodeGen<'a> {
@@ -300,6 +302,7 @@ impl<'a> CodeGen<'a> {
 
         self.builder.switch_to_block(left_done_block);
         self.print_string("|");
+        self.print_string("^");
         let right_val = self.builder.use_var(self.right);
         self.builder.def_var(self.index, right_val);
         let limit_val = self.builder.use_var(self.end);
@@ -531,6 +534,26 @@ impl<'a> CodeGen<'a> {
         self.builder.ins().jump(self.label_blocks[&new_state], &[]);
     }
 
+    fn print_end(&mut self, state: &Rc<str>) {
+        if self.verbosity > 1 {
+            self.print_string("->");
+            self.print_string(" ");
+            self.print_string(state);
+        }
+        if self.verbosity == 2 {
+            self.print_string("\n");
+        }
+        if self.verbosity > 2 {
+            self.print_string(":");
+            self.print_string(" ");
+            self.print_tape();
+        }
+        if self.verbosity > 0 && self.verbosity < 3 {
+            self.print_string("End tape: ");
+            self.print_tape();
+        }
+    }
+
     /// Compiles `program` into raw x86-64 machine code bytes
     pub fn generate_labels(mut self) -> HashMap<Rc<str>, Block> {
         let init_block = self.builder.create_block();
@@ -545,8 +568,8 @@ impl<'a> CodeGen<'a> {
             let block = self.builder.create_block();
             self.label_blocks.insert(state.clone(), block);
             self.builder.switch_to_block(block);
-            self.print_string("Accepted by final state ");
-            self.print_string(&state);
+            self.print_end(&state);
+            self.print_string("Accept");
             self.print_string("\n");
             self.builder.ins().jump(exit_block, &[]);
         }
@@ -554,8 +577,8 @@ impl<'a> CodeGen<'a> {
             let block = self.builder.create_block();
             self.label_blocks.insert(state.clone(), block);
             self.builder.switch_to_block(block);
-            self.print_string("Rejected by final state ");
-            self.print_string(&state);
+            self.print_end(&state);
+            self.print_string("Reject");
             self.print_string("\n");
             self.builder.ins().jump(exit_block, &[]);
         }
@@ -566,9 +589,19 @@ impl<'a> CodeGen<'a> {
         }
         for (state, transitions) in self.ir.transitions.clone() {
             self.builder.switch_to_block(self.label_blocks[&state]);
-            self.print_string("State ");
-            self.print_string(&state);
-            self.print_string("\n");
+            if self.verbosity > 1 {
+                self.print_string("->");
+                self.print_string(" ");
+                self.print_string(&state);
+            }
+            if self.verbosity == 2 {
+                self.print_string(" ");
+            }
+            if self.verbosity > 2 {
+                self.print_string(":");
+                self.print_string(" ");
+                self.print_tape();
+            }
             // Default case
             let (write_symbol, move_symbol, new_state) = transitions[&'_'].clone();
             // Other cases
@@ -582,15 +615,22 @@ impl<'a> CodeGen<'a> {
         }
 
         self.builder.switch_to_block(init_block);
-        self.print_tape();
-        let initial_state = self.ir.initial_states.values().next().unwrap();
+        if self.verbosity > 0 {
+            self.print_string("Automaton: ");
+            self.print_string(&self.automaton.clone());
+            self.print_string("\n");
+            if self.verbosity < 3 {
+                self.print_string("Start tape: ");
+                self.print_tape();
+            }
+        }
+        let initial_state = &self.ir.initial_states[&self.automaton];
         self.builder
             .ins()
             .jump(self.label_blocks[initial_state], &[]);
 
         // exit program
         self.builder.switch_to_block(exit_block);
-        self.print_tape();
         let target = self.builder.ins().iconst(types::I64, self.exit_addr as i64);
         self.builder.ins().call_indirect(self.exit_sig, target, &[]);
         self.builder.ins().return_(&[]);
@@ -603,12 +643,14 @@ impl<'a> CodeGen<'a> {
 
 pub fn compile_program(
     ir: FAIR,
+    automaton: Rc<str>,
     memory: u64,
     tape_addr: u64,
     write_str_addr: u64,
     exit_addr: u64,
     string_addrs: HashMap<Rc<str>, (u64, usize)>,
     debug: bool,
+    verbosity: i32,
 ) -> Vec<u8> {
     let isa = build_x86_64_linux_isa();
 
@@ -631,6 +673,7 @@ pub fn compile_program(
 
     let cg = CodeGen {
         ir,
+        automaton,
         memory,
         tape_addr: tape_addr as i32,
         write_str_addr,
@@ -647,6 +690,7 @@ pub fn compile_program(
         cursor: Variable::from_u32(4),
         index: Variable::from_u32(5),
         cells: Variable::from_u32(6),
+        verbosity,
     };
     let label_blocks = cg.generate_labels();
     if debug {

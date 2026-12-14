@@ -1,0 +1,13 @@
+---
+source: tests/compiler_tests.rs
+info:
+  program: main
+  args:
+    - ""
+---
+success: true
+exit_code: 0
+----- stdout -----
+Accept
+
+----- stderr -----
