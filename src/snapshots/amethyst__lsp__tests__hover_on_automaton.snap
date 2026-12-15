@@ -1,0 +1,10 @@
+---
+source: src/lsp.rs
+expression: hover
+---
+{
+  "contents": {
+    "kind": "markdown",
+    "value": "```amethyst\nautomaton validator\n```\n***\nValidate whether input has form a^nb^nc^n\n- ..@|A|A|B|B|C|C|@.. => accept  \n- ..@|A|A|A|B|C|C|@.. => reject"
+  }
+}

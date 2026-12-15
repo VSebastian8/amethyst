@@ -486,7 +486,7 @@ mod tests {
     use super::*;
 
     #[test]
-    pub fn test_flat_automaton() {
+    pub fn flat_automaton() {
         let program = vec![Automaton {
             name: StringInfo::from("main"),
             components: Vec::new(),
@@ -543,7 +543,7 @@ mod tests {
     }
 
     #[test]
-    pub fn test_nested_automaton() {
+    pub fn nested_automaton() {
         let program = vec![
             Automaton {
                 name: StringInfo::from("move"),

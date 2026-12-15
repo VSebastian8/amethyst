@@ -24,6 +24,7 @@ use crate::info::*;
 
 // Usefull info for the lsp for efficient responses
 struct LspInfo {
+    code: String,
     cst: Cst,
     errors: Vec<ErrorInfo>,
     idents: Vec<StringInfo>,
@@ -54,6 +55,7 @@ fn update_docs(docs: &mut Docs, uri: Url, code: String) {
     docs.0.insert(
         uri,
         LspInfo {
+            code,
             cst,
             errors,
             idents,
@@ -163,6 +165,7 @@ fn handle_request(
     docs: &mut Docs,
     req: Request,
 ) -> Result<(), Box<dyn Error + Sync + Send>> {
+    let req_id = req.id.clone();
     // Hover request
     let req = match cast_req::<HoverRequest>(req) {
         Ok((id, params)) => {
@@ -172,8 +175,10 @@ fn handle_request(
                 .send(Message::Response(Response::new_ok(id, resp)))?;
             return Ok(());
         }
+        Err(ExtractError::JsonError { error, .. }) => {
+            return send_invalid_params(connection, req_id, error)
+        }
         Err(ExtractError::MethodMismatch(req)) => req,
-        Err(ExtractError::JsonError { .. }) => return Ok(()),
     };
     // Autocompletion request
     let req = match cast_req::<Completion>(req) {
@@ -184,8 +189,10 @@ fn handle_request(
                 .send(Message::Response(Response::new_ok(id, resp)))?;
             return Ok(());
         }
+        Err(ExtractError::JsonError { error, .. }) => {
+            return send_invalid_params(connection, req_id, error)
+        }
         Err(ExtractError::MethodMismatch(req)) => req,
-        Err(ExtractError::JsonError { .. }) => return Ok(()),
     };
     // Diagnostics request
     let req = match cast_req::<DocumentDiagnosticRequest>(req) {
@@ -196,8 +203,10 @@ fn handle_request(
                 .send(Message::Response(Response::new_ok(id, resp)))?;
             return Ok(());
         }
+        Err(ExtractError::JsonError { error, .. }) => {
+            return send_invalid_params(connection, req_id, error)
+        }
         Err(ExtractError::MethodMismatch(req)) => req,
-        Err(ExtractError::JsonError { .. }) => return Ok(()),
     };
     // Formatting request
     let req = match cast_req::<Formatting>(req) {
@@ -208,14 +217,29 @@ fn handle_request(
                 .send(Message::Response(Response::new_ok(id, resp)))?;
             return Ok(());
         }
+        Err(ExtractError::JsonError { error, .. }) => {
+            return send_invalid_params(connection, req_id, error)
+        }
         Err(ExtractError::MethodMismatch(req)) => req,
-        Err(ExtractError::JsonError { .. }) => return Ok(()),
     };
     // Unhandled method
     connection.sender.send(Message::Response(Response::new_err(
         req.id,
         lsp_server::ErrorCode::MethodNotFound as i32,
         format!("unhandled method: {}", req.method),
+    )))?;
+    Ok(())
+}
+
+fn send_invalid_params(
+    connection: &Connection,
+    id: RequestId,
+    err: serde_json::Error,
+) -> Result<(), Box<dyn Error + Sync + Send>> {
+    connection.sender.send(Message::Response(Response::new_err(
+        id,
+        lsp_server::ErrorCode::InvalidParams as i32,
+        err.to_string(),
     )))?;
     Ok(())
 }
@@ -360,6 +384,12 @@ fn error_diagnostic(err: &ErrorInfo) -> Option<Diagnostic> {
     }
 }
 
+fn end_position(text: &str) -> Position {
+    let line = text.matches('\n').count() as u32;
+    let last_line = text.rsplit('\n').next().unwrap_or("");
+    Position::new(line, last_line.encode_utf16().count() as u32)
+}
+
 fn format_document(docs: &Docs, params: DocumentFormattingParams) -> Option<Vec<TextEdit>> {
     let uri = params.text_document.uri;
     let lsp_info = docs.0.get(&uri)?;
@@ -373,7 +403,7 @@ fn format_document(docs: &Docs, params: DocumentFormattingParams) -> Option<Vec<
     let formatted_code = stringify(serialize(formatted_cst));
     // Replace the entire document in one edit
     Some(vec![TextEdit {
-        range: Range::new(Position::new(0, 0), Position::new(u32::MAX, u32::MAX)),
+        range: Range::new(Position::new(0, 0), end_position(&lsp_info.code)),
         new_text: formatted_code,
     }])
 }
@@ -384,4 +414,165 @@ where
     R::Params: serde::de::DeserializeOwned,
 {
     req.extract(R::METHOD)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lsp_types::{FormattingOptions, TextDocumentIdentifier, TextDocumentPositionParams};
+    use serde_json::json;
+
+    const VALID: &str = include_str!("../tests/fixtures/abc.myst");
+    const INVALID: &str =
+        "automaton automaton { \nstate q0 { a/b;\n A/0, R -> q0}\n\n accept state huh\n}";
+
+    fn uri() -> Url {
+        Url::parse("file:///test.myst").unwrap()
+    }
+
+    fn docs_with(code: &str) -> Docs {
+        let mut docs = Docs(HashMap::new());
+        update_docs(&mut docs, uri(), code.to_string());
+        docs
+    }
+
+    fn pos_in(code: &str, needle: &str) -> Position {
+        for (line, text) in code.lines().enumerate() {
+            if let Some(col) = text.find(needle) {
+                return Position::new(line as u32, col as u32 + 1);
+            }
+        }
+        panic!("`{needle}` not found in fixture");
+    }
+
+    fn doc_id() -> TextDocumentIdentifier {
+        TextDocumentIdentifier { uri: uri() }
+    }
+
+    fn hover_params(position: Position) -> HoverParams {
+        HoverParams {
+            text_document_position_params: TextDocumentPositionParams {
+                text_document: doc_id(),
+                position,
+            },
+            work_done_progress_params: Default::default(),
+        }
+    }
+
+    fn diag_params() -> DocumentDiagnosticParams {
+        DocumentDiagnosticParams {
+            text_document: doc_id(),
+            identifier: None,
+            previous_result_id: None,
+            work_done_progress_params: Default::default(),
+            partial_result_params: Default::default(),
+        }
+    }
+
+    fn format_params() -> DocumentFormattingParams {
+        DocumentFormattingParams {
+            text_document: doc_id(),
+            options: FormattingOptions::default(),
+            work_done_progress_params: Default::default(),
+        }
+    }
+
+    #[test]
+    fn hover_on_automaton() {
+        let docs = docs_with(VALID);
+        let hover = hover(&docs, hover_params(pos_in(VALID, "validator")));
+        insta::assert_json_snapshot!(hover);
+    }
+
+    #[test]
+    fn completion_lists_keywords_and_symbols() {
+        let docs = docs_with(VALID);
+        let params = CompletionParams {
+            text_document_position: TextDocumentPositionParams {
+                text_document: doc_id(),
+                position: Position::new(0, 0),
+            },
+            work_done_progress_params: Default::default(),
+            partial_result_params: Default::default(),
+            context: None,
+        };
+        let CompletionResponse::Array(items) = completion(&docs, params) else {
+            panic!("expected array response");
+        };
+        // sorts to keep the snapshot deterministic
+        let mut labels: Vec<_> = items.iter().map(|i| (i.label.clone(), i.kind)).collect();
+        labels.sort_by(|a, b| a.0.cmp(&b.0));
+        insta::assert_json_snapshot!(labels);
+    }
+
+    #[test]
+    fn diagnostics_valid_file_is_clean() {
+        let docs = docs_with(VALID);
+        insta::assert_json_snapshot!(diagnostic(&docs, diag_params()));
+    }
+
+    #[test]
+    fn diagnostics_invalid_file_reports_errors() {
+        let docs = docs_with(INVALID);
+        insta::assert_json_snapshot!(diagnostic(&docs, diag_params()));
+    }
+
+    #[test]
+    fn formatting_replaces_whole_document() {
+        // Mangle the whitespace so the formatter has something to change
+        let messy = VALID.replace('\n', "\n\n   ");
+        let docs = docs_with(&messy);
+        let edits = format_document(&docs, format_params()).unwrap();
+        assert_eq!(edits.len(), 1);
+        assert_eq!(edits[0].range.end, end_position(&messy));
+        insta::assert_json_snapshot!(edits);
+    }
+
+    #[test]
+    fn unopened_document_returns_none() {
+        let docs = Docs(HashMap::new());
+        assert!(hover(&docs, hover_params(Position::new(0, 0))).is_none());
+        assert!(diagnostic(&docs, diag_params()).is_none());
+        assert!(format_document(&docs, format_params()).is_none());
+    }
+
+    #[test]
+    fn hover_outside_identifier_returns_none() {
+        let docs = docs_with(VALID);
+        assert!(hover(&docs, hover_params(Position::new(9999, 0))).is_none());
+    }
+
+    fn start() -> Connection {
+        let (server, client) = Connection::memory();
+        std::thread::spawn(move || run(server, Docs(HashMap::new())).unwrap());
+        client
+    }
+
+    fn error_code_for(method: &str, params: serde_json::Value) -> i32 {
+        let client = start();
+        client
+            .sender
+            .send(Message::Request(Request::new(
+                1.into(),
+                method.into(),
+                params,
+            )))
+            .unwrap();
+        let Message::Response(resp) = client.receiver.recv().unwrap() else {
+            panic!("expected a response");
+        };
+        resp.error.expect("expected an error response").code
+    }
+
+    #[test]
+    fn malformed_params_return_invalid_params() {
+        let code = error_code_for("textDocument/hover", json!({}));
+        assert_eq!(code, lsp_server::ErrorCode::InvalidParams as i32);
+    }
+
+    #[test]
+    fn unknown_method_returns_method_not_found() {
+        let code = error_code_for("foo/bar", json!(null));
+        assert_eq!(code, lsp_server::ErrorCode::MethodNotFound as i32);
+    }
 }

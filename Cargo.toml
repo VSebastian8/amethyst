@@ -18,6 +18,7 @@ path = "src/lib.rs"
 [dev-dependencies]
 serial_test = "0.5"
 ctor = "0.1"
+insta = { version = "1", features = ["json"] }
 insta-cmd = "0.7.0"
 rstest = "0.29.1"
 tempfile = "3.27.0"

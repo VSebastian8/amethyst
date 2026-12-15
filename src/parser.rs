@@ -597,7 +597,7 @@ mod tests {
     use Token::*;
 
     #[test]
-    fn test_parse_transition() {
+    fn parse_transition() {
         let tokens = vec![
             Symbol('A'),
             Whitespace,
@@ -628,7 +628,7 @@ mod tests {
     }
 
     #[test]
-    fn test_parse_transition_error() {
+    fn parse_transition_error() {
         let tokens = vec![
             Symbol('A'),
             Slash,
@@ -652,7 +652,7 @@ mod tests {
     }
 
     #[test]
-    fn test_parse_state() {
+    fn parse_state() {
         let tokens = vec![
             Initial,
             Whitespace,
@@ -699,7 +699,7 @@ mod tests {
     }
 
     #[test]
-    fn test_arrow_state() {
+    fn arrow_state() {
         let tokens = vec![
             State,
             Whitespace,
@@ -730,7 +730,7 @@ mod tests {
     }
 
     #[test]
-    fn test_final_states() {
+    fn final_states() {
         let tokens = vec![
             Accept,
             State,
@@ -775,7 +775,7 @@ mod tests {
     }
 
     #[test]
-    fn test_parse_state_error() {
+    fn parse_state_error() {
         let tokens = vec![
             Newline,
             State,
@@ -828,7 +828,7 @@ mod tests {
     }
 
     #[test]
-    fn test_parse_components() {
+    fn parse_components() {
         let tokens = vec![
             Ident("some".into(), "".into()),
             Whitespace,
@@ -880,7 +880,7 @@ mod tests {
     }
 
     #[test]
-    fn test_automaton() {
+    fn automaton() {
         let tokens = vec![
             Automaton,
             Whitespace,
@@ -982,7 +982,7 @@ mod tests {
     }
 
     #[test]
-    fn test_error_components() {
+    fn error_components() {
         let tokens = vec![
             Automaton,
             Ident("ok".into(), "".into()),

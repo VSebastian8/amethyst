@@ -1,0 +1,79 @@
+---
+source: src/lsp.rs
+expression: "diagnostic(&docs, diag_params())"
+---
+{
+  "kind": "full",
+  "items": [
+    {
+      "range": {
+        "start": {
+          "line": 0,
+          "character": 10
+        },
+        "end": {
+          "line": 0,
+          "character": 19
+        }
+      },
+      "severity": 1,
+      "message": "Expected identifier, found automaton"
+    },
+    {
+      "range": {
+        "start": {
+          "line": 0,
+          "character": 20
+        },
+        "end": {
+          "line": 0,
+          "character": 21
+        }
+      },
+      "severity": 1,
+      "message": "Missing automaton declaration"
+    },
+    {
+      "range": {
+        "start": {
+          "line": 1,
+          "character": 11
+        },
+        "end": {
+          "line": 1,
+          "character": 12
+        }
+      },
+      "severity": 1,
+      "message": "Expected symbol, found a"
+    },
+    {
+      "range": {
+        "start": {
+          "line": 2,
+          "character": 13
+        },
+        "end": {
+          "line": 2,
+          "character": 13
+        }
+      },
+      "severity": 1,
+      "message": "Missing `;`"
+    },
+    {
+      "range": {
+        "start": {
+          "line": 4,
+          "character": 18
+        },
+        "end": {
+          "line": 4,
+          "character": 18
+        }
+      },
+      "severity": 1,
+      "message": "Missing `;`"
+    }
+  ]
+}

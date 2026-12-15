@@ -159,14 +159,14 @@ mod tests {
     use Token::*;
 
     #[test]
-    fn test_empty_input() {
+    fn empty_input() {
         let mut lexer = Lexer::new("");
         let tokens = lexer.tokenize();
         assert_eq!(tokens.len(), 0);
     }
 
     #[test]
-    fn test_whitespace_handling() {
+    fn whitespace_handling() {
         let mut lexer = Lexer::new("  automaton{  accept state acceptstate }   ");
         let tokens = lexer.tokenize();
         assert_eq!(
@@ -193,7 +193,7 @@ mod tests {
     }
 
     #[test]
-    fn test_keywords() {
+    fn keywords() {
         let mut lexer = Lexer::new("initial accept state automaton reject");
         let tokens = lexer.tokenize();
         assert_eq!(
@@ -206,7 +206,7 @@ mod tests {
     }
 
     #[test]
-    fn test_punctuation() {
+    fn punctuation() {
         let mut lexer = Lexer::new("(){/ -> ., ;}");
         let tokens = lexer.tokenize();
         assert_eq!(
@@ -229,7 +229,7 @@ mod tests {
     }
 
     #[test]
-    fn test_symbols() {
+    fn symbols() {
         let mut lexer = Lexer::new("ABZ129_@&");
         let tokens = lexer.tokenize();
         assert_eq!(
@@ -249,7 +249,7 @@ mod tests {
     }
 
     #[test]
-    fn test_comments() {
+    fn comments() {
         let mut lexer = Lexer::new("automaton -- This is a line comment\ninitial state first {\n A / B, L -> second_state2; {- This \n - is a - \n multiline comment -}}}");
         let tokens = lexer.tokenize();
         assert_eq!(
@@ -290,7 +290,7 @@ mod tests {
     }
 
     #[test]
-    fn test_descriptions() {
+    fn descriptions() {
         let mut lexer = Lexer::new("-- This turing machine\n -- is pretty neat\n automaton add(a as b) { \n--other ignored comment\n } {- this \n state -} -- is cool \n state ups {- some\nthing - } ");
         let tokens = lexer.tokenize();
 

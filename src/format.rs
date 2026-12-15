@@ -362,7 +362,7 @@ mod tests {
     use crate::parser::*;
 
     #[test]
-    fn test_reflective() {
+    fn reflective() {
         let code = " 
           automaton main() {
             // Okk
@@ -379,7 +379,7 @@ mod tests {
     }
 
     #[test]
-    fn test_idempotent() {
+    fn idempotent() {
         let code = " 
           automaton huh() {
             // Okk
@@ -401,7 +401,7 @@ mod tests {
     }
 
     #[test]
-    fn test_formatting() {
+    fn formatting() {
         let code = " 
 {- This does important work -}
 automaton   main () {

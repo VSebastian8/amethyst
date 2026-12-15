@@ -1,0 +1,8 @@
+---
+source: src/lsp.rs
+expression: "diagnostic(&docs, diag_params())"
+---
+{
+  "kind": "full",
+  "items": []
+}

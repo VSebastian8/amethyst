@@ -11,8 +11,10 @@
 ## v2.1.0 - Planned
 
 - Import syntax
+- Improved CLI
+- Added many tests
 
-## v2.0.0
+## v2.0.0 - 2026-09-13
 
 - Revived project with an `error-recovery parser`, `ahead-of-time compiler`, and a `live server protocol`
 - Removed `macros` (will be replaced by `patterns`)

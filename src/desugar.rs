@@ -531,7 +531,7 @@ mod tests {
     use crate::token::Token::*;
 
     #[test]
-    fn test_desugar_transition() {
+    fn desugar_transition() {
         let mut desugarer = Desugarer::new();
         // A/B , R  -> add.first;
         let t = desugarer.desugar_transition(cst::Transition {
@@ -570,7 +570,7 @@ mod tests {
     }
 
     #[test]
-    fn test_desugar_transitions() {
+    fn desugar_transitions() {
         let mut desugarer = Desugarer::new();
         // {- Some
         // comment-} X / @, L -> q01; X / oops ;
@@ -665,7 +665,7 @@ mod tests {
     }
 
     #[test]
-    fn test_desugar_final_state() {
+    fn desugar_final_state() {
         let mut desugarer = Desugarer::new();
         // accept state q0;
         let state = desugarer.desugar_final_state(cst::FinalState {
@@ -692,7 +692,7 @@ mod tests {
     }
 
     #[test]
-    fn test_desugar_arrow_state() {
+    fn desugar_arrow_state() {
         let mut desugarer = Desugarer::new();
         // state  first ->  add.second ;
         let state = desugarer.desugar_arrow_state(cst::ArrowState {
@@ -746,7 +746,7 @@ mod tests {
     }
 
     #[test]
-    fn test_desugar_states() {
+    fn desugar_states() {
         let mut desugarer = Desugarer::new();
         // {state oops ; initial state abc ? {
         // huh ; A / B, R -> abc; woah
@@ -922,7 +922,7 @@ mod tests {
     }
 
     #[test]
-    fn test_automaton_desugar() {
+    fn automaton_desugar() {
         let desugarer = Desugarer::new();
         // -- Some comment
         // automaton main huh (x as y) what

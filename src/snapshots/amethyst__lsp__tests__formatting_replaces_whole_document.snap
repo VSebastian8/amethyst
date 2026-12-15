@@ -1,0 +1,19 @@
+---
+source: src/lsp.rs
+expression: edits
+---
+[
+  {
+    "range": {
+      "start": {
+        "line": 0,
+        "character": 0
+      },
+      "end": {
+        "line": 94,
+        "character": 4
+      }
+    },
+    "newText": "{- Validate whether input has form a^nb^nc^n\n\n   - ..@|A|A|B|B|C|C|@.. => accept  \n\n   - ..@|A|A|A|B|C|C|@.. => reject  \n\n   -}\nautomaton validator() {\n    -- At start of input\n    initial state q0 {\n        A / X, R -> q1;\n        -- consume first A\n        _ / _, N -> no_more_a;\n    }\n    -- Just consumed 1 A  \n    -- **ahhhhh**  \n    {-   ok whatever -}\n    state q1 {\n        A / A, R -> q1;\n        Y / Y, R -> q1;\n        B / Y, R -> q2;\n        -- consume first B\n        _ / _, N -> false;\n    }\n    state q2 {\n        B / B, R -> q2;\n        Z / Z, R -> q2;\n        C / Z, N -> q3;\n        _ / _, N -> false;\n    }\n    -- Find first A\n    state q3 {\n        X / X, R -> q0;\n        _ / _, L -> q3;\n    }\n    -- Make sure no other Bs or Cs exist\n    state no_more_a {\n        B / B, N -> false;\n        C / C, N -> false;\n        @ / @, L -> clean;\n        _ / _, R -> no_more_a;\n    }\n    state clean {\n        X / A, L -> clean;\n        Y / B, L -> clean;\n        Z / C, L -> clean;\n        @ / @, R -> true;\n    }\n    accept state true;\n    reject state false;\n}"
+  }
+]
