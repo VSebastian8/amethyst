@@ -411,12 +411,29 @@ impl Parser {
     }
 
     fn parse_component(&mut self) -> Result<cst::Component, Error> {
-        let blueprint = self.parse_ident()?.0;
+        let first = self.parse_ident()?.0;
+        let mut second = None;
+        if self.peek() == Some(&Token::Dot) {
+            self.expect(Token::Dot)?;
+            second = Some(self.parse_ident()?.0);
+        }
+        let mut third = None;
+        if self.peek() == Some(&Token::Dot) {
+            self.expect(Token::Dot)?;
+            third = Some(self.parse_ident()?.0);
+        }
         let w1 = self.parse_whitespace();
         self.expect(Token::As)?;
         let w2 = self.parse_whitespace();
         let alias = self.parse_ident()?.0;
+        let (gem, module, blueprint) = match (second, third) {
+            (Some(module), Some(blueprint)) => (Some(first), Some(module), blueprint),
+            (Some(blueprint), None) => (None, Some(first), blueprint),
+            (_, _) => (None, None, first),
+        };
         Ok(cst::Component {
+            gem,
+            module,
             blueprint,
             alias,
             w: [w1, w2].into(),
@@ -830,6 +847,10 @@ mod tests {
     #[test]
     fn parse_components() {
         let tokens = vec![
+            Ident("core".into(), "".into()),
+            Dot,
+            Ident("mod".into(), "".into()),
+            Dot,
             Ident("some".into(), "".into()),
             Whitespace,
             As,
@@ -853,6 +874,8 @@ mod tests {
             scope,
             vec![
                 ComponentScope::Component(Component {
+                    gem: Some("core".into()),
+                    module: Some("mod".into()),
                     blueprint: "some".into(),
                     alias: "other".into(),
                     w: [1, 2].into()
@@ -938,12 +961,16 @@ mod tests {
                 AutomatonScope::Newline,
                 AutomatonScope::Components(vec![
                     ComponentScope::Component(Component {
+                        gem: None,
+                        module: None,
                         blueprint: "add".into(),
                         alias: "a1".into(),
                         w: [0, 0].into()
                     }),
                     ComponentScope::Comma,
                     ComponentScope::Component(Component {
+                        gem: None,
+                        module: None,
                         blueprint: "other_auto".into(),
                         alias: "unused".into(),
                         w: [0, 0].into()

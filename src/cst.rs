@@ -80,7 +80,9 @@ pub enum StateScope {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Component {
-    // (ident) w* as w* (ident)
+    // (ident.?)(ident.?)(ident) w* as w* (ident)
+    pub gem: Option<Rc<str>>,
+    pub module: Option<Rc<str>>,
     pub blueprint: Rc<str>,
     pub alias: Rc<str>,
     pub w: [u32; 2],

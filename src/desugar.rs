@@ -354,20 +354,50 @@ impl Desugarer {
         states
     }
 
-    fn desugar_component(&mut self, component: cst::Component) -> (StringInfo, StringInfo) {
+    fn desugar_component(&mut self, component: cst::Component) -> ast::Component {
         let cst::Component {
+            gem,
+            module,
             blueprint,
             alias,
             w,
         } = component;
-        let blueprint_from = self.col;
+        let gem_from = self.col;
+        let module_from = gem_from
+            + if let Some(gem) = &gem {
+                gem.len() as u32 + 1
+            } else {
+                0
+            };
+        let blueprint_from = module_from
+            + if let Some(module) = &module {
+                module.len() as u32 + 1
+            } else {
+                0
+            };
         let blueprint_to = blueprint_from + blueprint.len() as u32;
         self.col = blueprint_to + w[0] + 2 + w[1];
         let alias_from = self.col;
         let alias_to = alias_from + alias.len() as u32;
         self.col = alias_to;
-        (
-            StringInfo {
+        ast::Component {
+            gem: gem.map(|name| StringInfo {
+                info: Info {
+                    line: self.line,
+                    from: gem_from,
+                    to: gem_from + name.len() as u32,
+                },
+                name,
+            }),
+            module: module.map(|name| StringInfo {
+                info: Info {
+                    line: self.line,
+                    from: module_from,
+                    to: module_from + name.len() as u32,
+                },
+                name,
+            }),
+            blueprint: StringInfo {
                 name: blueprint,
                 info: Info {
                     line: self.line,
@@ -375,7 +405,7 @@ impl Desugarer {
                     to: blueprint_to,
                 },
             },
-            StringInfo {
+            alias: StringInfo {
                 name: alias,
                 info: Info {
                     line: self.line,
@@ -383,13 +413,10 @@ impl Desugarer {
                     to: alias_to,
                 },
             },
-        )
+        }
     }
 
-    pub fn desugar_components(
-        &mut self,
-        scope: Vec<cst::ComponentScope>,
-    ) -> Vec<(StringInfo, StringInfo)> {
+    pub fn desugar_components(&mut self, scope: Vec<cst::ComponentScope>) -> Vec<ast::Component> {
         let mut components = vec![];
         let mut sep = true;
         self.col += 1; // {
@@ -922,7 +949,7 @@ mod tests {
     }
 
     #[test]
-    fn automaton_desugar() {
+    fn desugar_automaton() {
         let desugarer = Desugarer::new();
         // -- Some comment
         // automaton main huh (x as y) what
@@ -947,6 +974,8 @@ mod tests {
                 tokens: vec![Ident("huh".into(), "".into()), Whitespace],
             }),
             cst::AutomatonScope::Components(vec![cst::ComponentScope::Component(cst::Component {
+                gem: None,
+                module: Some("z".into()),
                 blueprint: "x".into(),
                 alias: "y".into(),
                 w: [1, 1],
@@ -995,24 +1024,33 @@ mod tests {
                             to: 14
                         }
                     },
-                    components: vec![(
-                        StringInfo {
-                            name: "x".into(),
+                    components: vec![ast::Component {
+                        gem: None,
+                        module: Some(StringInfo {
+                            name: "z".into(),
                             info: Info {
                                 line: 1,
                                 from: 20,
                                 to: 21
                             }
+                        }),
+                        blueprint: StringInfo {
+                            name: "x".into(),
+                            info: Info {
+                                line: 1,
+                                from: 22,
+                                to: 23
+                            }
                         },
-                        StringInfo {
+                        alias: StringInfo {
                             name: "y".into(),
                             info: Info {
                                 line: 1,
-                                from: 25,
-                                to: 26
+                                from: 27,
+                                to: 28
                             }
                         }
-                    )],
+                    }],
                     states: vec![ast::State {
                         name: StringInfo {
                             name: "ok".into(),
@@ -1046,8 +1084,8 @@ mod tests {
                         },
                         info: Some(Info {
                             line: 1,
-                            from: 27,
-                            to: 31
+                            from: 29,
+                            to: 33
                         })
                     },
                     ErrorInfo {

@@ -14,7 +14,7 @@ use lsp_types::{
     TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Url,
 };
 
-use crate::ast::{Ast, Automaton, StateType};
+use crate::ast::{Ast, Automaton, Component, StateType};
 use crate::cst::Cst;
 use crate::desugar::Desugarer;
 use crate::fair::{flatten_automata, FAIR};
@@ -68,7 +68,13 @@ fn extract_identifiers(automata: &Vec<Automaton>) -> Vec<StringInfo> {
     let mut idents = vec![];
     for automaton in automata {
         idents.push(automaton.name.clone());
-        for (blueprint, alias) in &automaton.components {
+        for Component {
+            gem,
+            module,
+            blueprint,
+            alias,
+        } in &automaton.components
+        {
             idents.push(blueprint.clone());
             idents.push(alias.clone());
         }

@@ -151,10 +151,20 @@ impl Serializer {
 
     fn serialize_component(&mut self, component: Component) {
         let Component {
+            gem,
+            module,
             blueprint,
             alias,
             w,
         } = component;
+        if let Some(gem) = gem {
+            self.0.push(Ident(gem, "".into()));
+            self.0.push(Dot);
+        }
+        if let Some(module) = module {
+            self.0.push(Ident(module, "".into()));
+            self.0.push(Dot);
+        }
         self.0.push(Ident(blueprint, "".into()));
         self.wtoks(w[0]);
         self.0.push(As);
@@ -381,7 +391,7 @@ mod tests {
     #[test]
     fn idempotent() {
         let code = " 
-          automaton huh() {
+          automaton huh(arith.add as a1) {
             // Okk
             initial state ok err {
                 {-   okk    -}
@@ -404,7 +414,7 @@ mod tests {
     fn formatting() {
         let code = " 
 {- This does important work -}
-automaton   main () {
+automaton   main ( core.hmm.ok  as  unused) {
     // Not really
 // But it's not formatted
     initial   state  ok err {
@@ -421,7 +431,7 @@ automaton   main () {
         assert_eq!(
             code_formatted,
             "{- This does important work -}
-automaton main() {
+automaton main(core.hmm.ok as unused) {
     // Not really
     // But it's not formatted
     initial state ok 

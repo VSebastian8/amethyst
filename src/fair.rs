@@ -301,13 +301,16 @@ impl FAIR {
         let mut comps_input: HashMap<Rc<str>, Rc<str>> = HashMap::new();
         let mut comps_output: HashMap<Rc<str>, Vec<(Rc<str>, bool)>> = HashMap::new();
         let mut aliases: HashSet<Rc<str>> = HashSet::new();
-        for (
-            auto,
-            StringInfo {
-                name: comp,
-                info: cinfo,
-            },
-        ) in automata[name].components.iter()
+        for Component {
+            gem,
+            module,
+            blueprint,
+            alias:
+                StringInfo {
+                    name: comp,
+                    info: cinfo,
+                },
+        } in automata[name].components.iter()
         {
             if aliases.contains(comp) {
                 self.errors.push(ErrorInfo {
@@ -321,7 +324,7 @@ impl FAIR {
             }
             aliases.insert(comp.clone());
             if let Some((comp_input, mut comp_outputs)) = self.add_automaton(
-                &auto,
+                &blueprint,
                 automata,
                 visited,
                 &format!("{}{}.", prefix, comp).into(),
@@ -573,7 +576,12 @@ mod tests {
             },
             Automaton {
                 name: StringInfo::from("add"),
-                components: vec![(StringInfo::from("move"), StringInfo::from("m"))],
+                components: vec![Component {
+                    gem: None,
+                    module: None,
+                    blueprint: StringInfo::from("move"),
+                    alias: StringInfo::from("m"),
+                }],
                 states: vec![
                     State {
                         name: StringInfo::from("first"),
@@ -635,8 +643,18 @@ mod tests {
             Automaton {
                 name: StringInfo::from("main"),
                 components: vec![
-                    (StringInfo::from("add"), StringInfo::from("a1")),
-                    (StringInfo::from("add"), StringInfo::from("a2")),
+                    Component {
+                        gem: None,
+                        module: None,
+                        blueprint: StringInfo::from("add"),
+                        alias: StringInfo::from("a1"),
+                    },
+                    Component {
+                        gem: None,
+                        module: None,
+                        blueprint: StringInfo::from("add"),
+                        alias: StringInfo::from("a2"),
+                    },
                 ],
                 states: vec![
                     State {

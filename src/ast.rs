@@ -33,9 +33,17 @@ pub struct State {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct Component {
+    pub gem: Option<StringInfo>,
+    pub module: Option<StringInfo>,
+    pub blueprint: StringInfo,
+    pub alias: StringInfo,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct Automaton {
     pub name: StringInfo,
-    pub components: Vec<(StringInfo, StringInfo)>,
+    pub components: Vec<Component>,
     pub states: Vec<State>,
     pub desc: Rc<str>,
 }
