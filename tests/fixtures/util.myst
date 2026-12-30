@@ -1,0 +1,15 @@
+automaton move_2() {
+    initial state q0 {
+        _ / _, R -> q1;
+    }
+    state q1 {
+        _ / _, R -> q2;
+    }
+    accept state q2;
+}
+automaton move_4(move_2 as first, move_2 as second) {
+    initial state ok -> first.q0;
+    state first.q2 -> second.input;
+    state second.output -> acc;
+    accept state acc;
+}

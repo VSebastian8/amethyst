@@ -464,6 +464,45 @@ impl Desugarer {
         components
     }
 
+    // Add automatic sink state for full coverage
+    fn add_sink_states(automata: &mut Vec<ast::Automaton>) {
+        for automaton in automata.iter_mut() {
+            let mut sink = false;
+            for state in automaton.states.iter_mut() {
+                match &mut state.typ {
+                    ast::StateType::State(_, _, transitions) => {
+                        if !transitions.iter().any(|t| t.read == '_') {
+                            transitions.push(ast::Transition {
+                                read: '_',
+                                write: '_',
+                                mov: ast::Move::N,
+                                state: (
+                                    StringInfo {
+                                        name: "sink".into(),
+                                        info: automaton.name.info.clone(),
+                                    },
+                                    None,
+                                ),
+                            });
+                            sink = true;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            if sink {
+                automaton.states.push(ast::State {
+                    name: StringInfo {
+                        name: "sink".into(),
+                        info: automaton.name.info.clone(),
+                    },
+                    typ: ast::StateType::Reject,
+                    desc: "generated sink state".into(),
+                });
+            }
+        }
+    }
+
     pub fn desugar(mut self, cst: cst::Cst) -> ast::Ast {
         let mut last_automaton: Option<ast::Automaton> = None;
         let mut automata = vec![];
@@ -543,6 +582,7 @@ impl Desugarer {
                 }
             }
         }
+        Desugarer::add_sink_states(&mut automata);
         ast::Ast {
             automata,
             errors: self.errors,

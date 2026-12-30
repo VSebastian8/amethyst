@@ -1,4 +1,5 @@
 use crate::ast::*;
+use crate::gem;
 use crate::info::*;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -33,6 +34,7 @@ impl FAIR {
         from_state: &Rc<str>,
         comps_input: &HashMap<Rc<str>, Rc<str>>,
         t: &Transition,
+        aliases: &HashSet<Rc<str>>,
     ) {
         let StringInfo { name, info } = &t.state.0;
         let state: Rc<str> = match &t.state.1 {
@@ -45,13 +47,15 @@ impl FAIR {
                 comp,
                 if name.as_ref() == "input" {
                     if !comps_input.contains_key(comp) {
-                        self.errors.push(ErrorInfo {
-                            error: Error::Unknown {
-                                typ: "component alias".into(),
-                                found: comp.clone(),
-                            },
-                            info: Some(cinfo.clone()),
-                        });
+                        if !aliases.contains(comp) {
+                            self.errors.push(ErrorInfo {
+                                error: Error::Unknown {
+                                    typ: "component alias".into(),
+                                    found: comp.clone(),
+                                },
+                                info: Some(cinfo.clone()),
+                            });
+                        }
                         return;
                     }
                     &comps_input[comp]
@@ -137,6 +141,7 @@ impl FAIR {
         transitions: &Vec<Transition>,
         comps_input: &HashMap<Rc<str>, Rc<str>>,
         comps_output: &HashMap<Rc<str>, Vec<(Rc<str>, bool)>>,
+        aliases: &HashSet<Rc<str>>,
     ) {
         let StringInfo { name, info } = state;
         let StringInfo {
@@ -145,13 +150,16 @@ impl FAIR {
         } = blueprint;
         // Check that component exists
         if !comps_input.contains_key(comp) {
-            self.errors.push(ErrorInfo {
-                error: Error::Unknown {
-                    typ: "component alias".into(),
-                    found: comp.clone(),
-                },
-                info: Some(cinfo.clone()),
-            });
+            if !aliases.contains(comp) {
+                self.errors.push(ErrorInfo {
+                    error: Error::Unknown {
+                        typ: "component alias".into(),
+                        found: comp.clone(),
+                    },
+                    info: Some(cinfo.clone()),
+                });
+            }
+
             return;
         }
         // Check that state doesn't already exist (unless final) TODO: Think about this?
@@ -188,6 +196,7 @@ impl FAIR {
                             &format!("{}.{}", comp, st).into(),
                             comps_input,
                             t,
+                            aliases,
                         )
                     });
                 })
@@ -212,6 +221,7 @@ impl FAIR {
                         &format!("{}.{}", comp, name).into(),
                         comps_input,
                         t,
+                        aliases,
                     )
                 });
             }
@@ -225,6 +235,7 @@ impl FAIR {
         state: &State,
         comps_input: &HashMap<Rc<str>, Rc<str>>,
         comps_output: &HashMap<Rc<str>, Vec<(Rc<str>, bool)>>,
+        aliases: &HashSet<Rc<str>>,
     ) {
         let StringInfo { name, .. } = state.name.clone();
         if let StateType::State(component, _initial, transitions) = &state.typ {
@@ -232,7 +243,7 @@ impl FAIR {
                 None => {
                     transitions
                         .iter()
-                        .for_each(|t| self.add_transition(prefix, &name, comps_input, t));
+                        .for_each(|t| self.add_transition(prefix, &name, comps_input, t, aliases));
                 }
                 Some(comp) => self.add_blueprint_state(
                     prefix,
@@ -241,6 +252,7 @@ impl FAIR {
                     transitions,
                     comps_input,
                     comps_output,
+                    aliases,
                 ),
             }
         }
@@ -249,12 +261,16 @@ impl FAIR {
     // It exists and there are no component cycles
     fn validate_automaton(
         &mut self,
+        gem_path: &Rc<str>,
         automaton: &StringInfo,
-        automata: &HashMap<Rc<str>, &Automaton>,
+        automata: &HashMap<Rc<str>, HashMap<Rc<str>, Automaton>>,
         visited: &HashSet<Rc<str>>,
     ) -> Option<()> {
         let StringInfo { name, info } = automaton;
-        if !automata.contains_key(name) {
+        if !automata.contains_key(gem_path) {
+            return None;
+        }
+        if !automata[gem_path].contains_key(name) {
             self.errors.push(ErrorInfo {
                 error: Error::Unknown {
                     typ: "automaton".into(),
@@ -274,27 +290,88 @@ impl FAIR {
             });
             return None;
         }
-        if self.initial_states.contains_key(name) {
-            self.errors.push(ErrorInfo {
-                error: Error::Defined {
-                    typ: "Automaton".into(),
-                    name: name.clone(),
-                },
-                info: Some(info.clone()),
-            })
-        }
         Some(())
     }
 
-    // Returns initial state and final states
+    fn get_gem_path(gem: &Option<StringInfo>, module: &Option<StringInfo>) -> Rc<str> {
+        format!(
+            "{}{}{}",
+            gem.as_ref().map(|s| s.name.clone()).unwrap_or("".into()),
+            if gem.is_some() && module.is_some() {
+                "."
+            } else {
+                ""
+            },
+            module.as_ref().map(|s| s.name.clone()).unwrap_or("".into())
+        )
+        .into()
+    }
+
+    // Import needed gems
+    fn resolve_imports(
+        &mut self,
+        gem: Option<StringInfo>,
+        module: Option<StringInfo>,
+        blueprint: &StringInfo,
+        automata: &mut HashMap<Rc<str>, HashMap<Rc<str>, Automaton>>,
+    ) {
+        let gem_path = FAIR::get_gem_path(&gem, &module);
+        if !automata.contains_key(&gem_path) {
+            // Import new gem.module
+            match gem::import_ast(&gem, module.as_ref().unwrap()) {
+                Ok(Ast {
+                    automata: imported,
+                    errors,
+                }) => {
+                    self.errors.extend(errors);
+                    let imported_automata: HashMap<Rc<str>, Automaton> = imported
+                        .into_iter()
+                        .map(|auto| (auto.name.name.clone(), auto))
+                        .collect();
+                    automata.insert(gem_path.clone(), imported_automata);
+                }
+                Err(error) => {
+                    self.errors.push(error);
+                    return;
+                }
+            }
+        }
+        let components: Vec<_> = automata[&gem_path][&blueprint.name]
+            .components
+            .iter()
+            .cloned()
+            .map(
+                |Component {
+                     gem: c_gem,
+                     module: c_module,
+                     blueprint,
+                     ..
+                 }| {
+                    (
+                        c_gem.or(gem.clone()),
+                        c_module.or(module.clone()),
+                        blueprint,
+                    )
+                },
+            )
+            .collect();
+        for (gem, module, blueprint) in components {
+            self.resolve_imports(gem, module, &blueprint, automata);
+        }
+    }
+
+    // Returns initial state, final states, and aliases
     fn add_automaton(
         &mut self,
+        gem: &Option<StringInfo>,
+        module: &Option<StringInfo>,
         automaton: &StringInfo,
-        automata: &HashMap<Rc<str>, &Automaton>,
+        automata: &HashMap<Rc<str>, HashMap<Rc<str>, Automaton>>,
         visited: &mut HashSet<Rc<str>>,
         prefix: &Rc<str>,
-    ) -> Option<(Rc<str>, Vec<(Rc<str>, bool)>)> {
-        self.validate_automaton(automaton, automata, visited)?;
+    ) -> Option<(Rc<str>, Vec<(Rc<str>, bool)>, HashSet<Rc<str>>)> {
+        let gem_path = &FAIR::get_gem_path(gem, module);
+        self.validate_automaton(gem_path, automaton, automata, visited)?;
         let StringInfo { name, info } = automaton;
         visited.insert(name.clone());
         // Recursively add components
@@ -302,15 +379,15 @@ impl FAIR {
         let mut comps_output: HashMap<Rc<str>, Vec<(Rc<str>, bool)>> = HashMap::new();
         let mut aliases: HashSet<Rc<str>> = HashSet::new();
         for Component {
-            gem,
-            module,
+            gem: c_gem,
+            module: c_module,
             blueprint,
             alias:
                 StringInfo {
                     name: comp,
                     info: cinfo,
                 },
-        } in automata[name].components.iter()
+        } in automata[gem_path][name].components.iter()
         {
             if aliases.contains(comp) {
                 self.errors.push(ErrorInfo {
@@ -323,7 +400,17 @@ impl FAIR {
                 continue;
             }
             aliases.insert(comp.clone());
-            if let Some((comp_input, mut comp_outputs)) = self.add_automaton(
+            // Add component automaton
+            let comp_gem_path = FAIR::get_gem_path(
+                &gem.clone().or(c_gem.clone()),
+                &module.clone().or(c_module.clone()),
+            );
+            if !automata.contains_key(&comp_gem_path) {
+                continue;
+            }
+            if let Some((comp_input, mut comp_outputs, _)) = self.add_automaton(
+                &gem.clone().or(c_gem.clone()),
+                &module.clone().or(c_module.clone()),
                 &blueprint,
                 automata,
                 visited,
@@ -338,14 +425,14 @@ impl FAIR {
         }
         visited.remove(name);
         // Add shallow states, then full states
-        for state in automata[name].states.iter() {
+        for state in automata[gem_path][name].states.iter() {
             self.add_shallow_state(prefix, state);
         }
-        for state in automata[name].states.iter() {
-            self.add_full_state(prefix, state, &comps_input, &comps_output);
+        for state in automata[gem_path][name].states.iter() {
+            self.add_full_state(prefix, state, &comps_input, &comps_output, &aliases);
         }
         // Collect final states
-        let final_states = automata[name]
+        let final_states = automata[gem_path][name]
             .states
             .iter()
             .flat_map(|state| match state.typ {
@@ -356,7 +443,7 @@ impl FAIR {
             .collect();
         // Check initial state validity
         let mut initial_state: Option<Rc<str>> = None;
-        if automata[name].states.is_empty() {
+        if automata[gem_path][name].states.is_empty() {
             self.errors.push(ErrorInfo {
                 error: Error::NotAllowed {
                     reason: "Automaton without states".into(),
@@ -364,7 +451,7 @@ impl FAIR {
                 info: Some(info.clone()),
             });
         }
-        for state in automata[name].states.iter() {
+        for state in automata[gem_path][name].states.iter() {
             if let StateType::State(comp, true, _) = &state.typ {
                 if comp.is_none() {
                     if initial_state.is_some() {
@@ -388,61 +475,28 @@ impl FAIR {
             }
         }
 
-        (initial_state?, final_states).into()
+        (initial_state?, final_states, aliases).into()
     }
 }
 
-// Add automatic sink state for full coverage
-fn add_sink_states(automata: &mut Vec<Automaton>) {
-    for automaton in automata.iter_mut() {
-        let mut sink = false;
-        for state in automaton.states.iter_mut() {
-            match &mut state.typ {
-                StateType::State(_, _, transitions) => {
-                    if !transitions.iter().any(|t| t.read == '_') {
-                        transitions.push(Transition {
-                            read: '_',
-                            write: '_',
-                            mov: Move::N,
-                            state: (
-                                StringInfo {
-                                    name: "sink".into(),
-                                    info: automaton.name.info.clone(),
-                                },
-                                None,
-                            ),
-                        });
-                        sink = true;
-                    }
-                }
-                _ => {}
-            }
-        }
-        if sink {
-            automaton.states.push(State {
-                name: StringInfo {
-                    name: "sink".into(),
-                    info: automaton.name.info.clone(),
-                },
-                typ: StateType::Reject,
-                desc: "generated sink state".into(),
-            });
-        }
-    }
-}
-
-pub fn flatten_automata(mut program: Vec<Automaton>) -> FAIR {
-    add_sink_states(&mut program);
+pub fn flatten_automata(program: Vec<Automaton>) -> FAIR {
     let mut visited = HashSet::new();
-    let automata: HashMap<_, _> = program
+    let gem_automata: HashMap<Rc<str>, Automaton> = program
         .iter()
+        .cloned()
         .map(|auto| (auto.name.name.clone(), auto))
         .collect();
+    let mut automata: HashMap<Rc<str>, _> = HashMap::from_iter([("".into(), gem_automata)]);
     let mut ir = FAIR::new();
     for automaton in program.iter() {
-        if let Some((initial, _)) = ir.add_automaton(
+        ir.resolve_imports(None, None, &automaton.name, &mut automata);
+    }
+    for automaton in program.iter() {
+        if let Some((initial, _, _)) = ir.add_automaton(
+            &None,
+            &None,
             &automaton.name,
-            &automata,
+            &mut automata,
             &mut visited,
             &format!("{}.", automaton.name.name).into(),
         ) {
@@ -455,23 +509,26 @@ pub fn flatten_automata(mut program: Vec<Automaton>) -> FAIR {
     ir
 }
 
-pub fn flatten_automaton(mut program: Vec<Automaton>, automaton: Rc<str>) -> FAIR {
-    add_sink_states(&mut program);
+pub fn flatten_automaton(program: Vec<Automaton>, automaton: Rc<str>) -> FAIR {
     let mut visited = HashSet::new();
-    let automata: HashMap<_, _> = program
-        .iter()
+    let gem_automata: HashMap<Rc<str>, Automaton> = program
+        .into_iter()
         .map(|auto| (auto.name.name.clone(), auto))
         .collect();
+    let mut automata: HashMap<Rc<str>, _> = HashMap::from_iter([("".into(), gem_automata)]);
     let mut ir = FAIR::new();
-    if automata.contains_key(&automaton) {
-        if let Some((initial, _)) = ir.add_automaton(
-            &automata[&automaton].name,
-            &automata,
+    if automata[""].contains_key(&automaton) {
+        let automaton = automata[""][&automaton].name.clone();
+        ir.resolve_imports(None, None, &automaton, &mut automata);
+        if let Some((initial, _, _)) = ir.add_automaton(
+            &None,
+            &None,
+            &automaton,
+            &mut automata,
             &mut visited,
             &"".into(),
         ) {
-            ir.initial_states
-                .insert(automata[&automaton].name.name.clone(), initial);
+            ir.initial_states.insert(automaton.name.clone(), initial);
         }
     } else {
         ir.errors.push(ErrorInfo {
@@ -601,6 +658,12 @@ mod tests {
                                     mov: Move::N,
                                     state: (StringInfo::from("input"), Some(StringInfo::from("m"))),
                                 },
+                                Transition {
+                                    read: '_',
+                                    write: '_',
+                                    mov: Move::N,
+                                    state: (StringInfo::from("sink"), None),
+                                },
                             ],
                         ),
                         desc: "".into(),
@@ -636,6 +699,11 @@ mod tests {
                         name: StringInfo::from("ups"),
                         typ: StateType::Reject,
                         desc: "upsie".into(),
+                    },
+                    State {
+                        name: StringInfo::from("sink"),
+                        typ: StateType::Reject,
+                        desc: "".into(),
                     },
                 ],
                 desc: "some complicated machine".into(),

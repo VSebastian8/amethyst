@@ -75,6 +75,12 @@ fn extract_identifiers(automata: &Vec<Automaton>) -> Vec<StringInfo> {
             alias,
         } in &automaton.components
         {
+            if let Some(gem) = gem {
+                idents.push(gem.clone());
+            }
+            if let Some(module) = module {
+                idents.push(module.clone());
+            }
             idents.push(blueprint.clone());
             idents.push(alias.clone());
         }

@@ -52,6 +52,10 @@ expression: labels
     14
   ],
   [
+    "sink",
+    6
+  ],
+  [
     "state",
     14
   ],

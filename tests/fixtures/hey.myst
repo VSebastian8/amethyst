@@ -1,0 +1,16 @@
+automaton hello(util.move_4 as move) {
+    initial state first -> move.input;
+    state move.output {
+        _ / &, L -> q3;
+    }
+    state q3 {
+        _ / Y, L -> q2;
+    }
+    state q2 {
+        _ / E, L -> q1;
+    }
+    state q1 {
+        _ / H, L -> q0;
+    }
+    accept state q0;
+}
