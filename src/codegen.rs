@@ -2,9 +2,10 @@ use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::Block;
 use cranelift_codegen::ir::SigRef;
 use cranelift_codegen::ir::{
-    types, AbiParam, Function, InstBuilder, MemFlags, Signature, UserFuncName, Value,
+    types, AbiParam, BlockArg, Function, InstBuilder, MemFlagsData, Signature, UserFuncName, Value,
 };
 use cranelift_codegen::isa::CallConv;
+use cranelift_codegen::isa::TargetFrontendConfig;
 use cranelift_codegen::settings::{self, Configurable};
 use cranelift_codegen::write::{FuncWriter, PlainWriter};
 use cranelift_codegen::Context;
@@ -61,6 +62,7 @@ struct CodeGen<'a> {
     // for generating program bytes
     builder: FunctionBuilder<'a>,
     label_blocks: HashMap<Rc<str>, Block>,
+    frontend_config: TargetFrontendConfig,
     // trampolines
     write_sig: SigRef,
     exit_sig: SigRef,
@@ -77,13 +79,13 @@ struct CodeGen<'a> {
 
 impl<'a> CodeGen<'a> {
     fn declare_vars(&mut self) {
-        self.builder.declare_var(self.left, types::I64);
-        self.builder.declare_var(self.right, types::I64);
-        self.builder.declare_var(self.start, types::I64);
-        self.builder.declare_var(self.end, types::I64);
-        self.builder.declare_var(self.cursor, types::I64);
-        self.builder.declare_var(self.index, types::I64);
-        self.builder.declare_var(self.cells, types::I64);
+        self.left = self.builder.declare_var(types::I64);
+        self.right = self.builder.declare_var(types::I64);
+        self.start = self.builder.declare_var(types::I64);
+        self.end = self.builder.declare_var(types::I64);
+        self.cursor = self.builder.declare_var(types::I64);
+        self.index = self.builder.declare_var(types::I64);
+        self.cells = self.builder.declare_var(types::I64);
     }
 
     // Add instructions for printing a hardcoded string, the given string must first be added to the string table
@@ -103,7 +105,7 @@ impl<'a> CodeGen<'a> {
     // var = var + 1
     fn plus_var(&mut self, var: Variable) {
         let val = self.builder.use_var(var);
-        let plus_one = self.builder.ins().iadd_imm(val, 1);
+        let plus_one = self.builder.ins().iadd_imm_s(val, 1);
         self.builder.def_var(var, plus_one);
     }
 
@@ -113,8 +115,8 @@ impl<'a> CodeGen<'a> {
         let at_max = self
             .builder
             .ins()
-            .icmp_imm(IntCC::Equal, val, self.memory as i64 - 1);
-        let plus_one = self.builder.ins().iadd_imm(val, 1);
+            .icmp_imm_s(IntCC::Equal, val, self.memory as i64 - 1);
+        let plus_one = self.builder.ins().iadd_imm_s(val, 1);
         let zero = self.builder.ins().iconst(types::I64, 0);
         let wrapped = self.builder.ins().select(at_max, zero, plus_one);
         self.builder.def_var(var, wrapped);
@@ -123,8 +125,8 @@ impl<'a> CodeGen<'a> {
     // var = (var - 1) % memory
     fn dec_var(&mut self, var: Variable) {
         let val = self.builder.use_var(var);
-        let at_zero = self.builder.ins().icmp_imm(IntCC::Equal, val, 0);
-        let minus_one = self.builder.ins().iadd_imm(val, -1);
+        let at_zero = self.builder.ins().icmp_imm_s(IntCC::Equal, val, 0);
+        let minus_one = self.builder.ins().iadd_imm_s(val, -1);
         let tape_end = self
             .builder
             .ins()
@@ -155,7 +157,7 @@ impl<'a> CodeGen<'a> {
         // Start with a @ for the case of no input
         self.builder
             .ins()
-            .store(MemFlags::new(), blank, zero, self.tape_addr);
+            .store(MemFlagsData::new(), blank, zero, self.tape_addr);
         // Copy the optional argv string into the tape
         let check_block = self.builder.create_block();
         let copy_block = self.builder.create_block();
@@ -167,7 +169,7 @@ impl<'a> CodeGen<'a> {
         self.builder.ins().jump(check_block, &[]);
         self.builder.switch_to_block(check_block);
         let ptr_now = self.builder.use_var(self.cursor);
-        let is_null = self.builder.ins().icmp_imm(IntCC::Equal, ptr_now, 0);
+        let is_null = self.builder.ins().icmp_imm_s(IntCC::Equal, ptr_now, 0);
         self.builder
             .ins()
             .brif(is_null, done_block, &[], copy_block, &[]);
@@ -177,33 +179,39 @@ impl<'a> CodeGen<'a> {
         let byte = self
             .builder
             .ins()
-            .load(types::I8, MemFlags::new(), ptr_now, 0);
-        let at_end = self.builder.ins().icmp_imm(IntCC::Equal, byte, 0);
+            .load(types::I8, MemFlagsData::new(), ptr_now, 0);
+        let at_end = self.builder.ins().icmp_imm_s(IntCC::Equal, byte, 0);
         self.builder
             .ins()
             .brif(at_end, done_block, &[], validate_block, &[]);
 
         // Input character must be one of  A-Z | 0-9 | @ | &
         self.builder.switch_to_block(validate_block);
-        let is_amp = self.builder.ins().icmp_imm(IntCC::Equal, byte, '&' as i64);
+        let is_amp = self
+            .builder
+            .ins()
+            .icmp_imm_s(IntCC::Equal, byte, '&' as i64);
         let is_digit_lo =
             self.builder
                 .ins()
-                .icmp_imm(IntCC::SignedGreaterThanOrEqual, byte, '0' as i64);
+                .icmp_imm_s(IntCC::SignedGreaterThanOrEqual, byte, '0' as i64);
         let is_digit_hi =
             self.builder
                 .ins()
-                .icmp_imm(IntCC::SignedLessThanOrEqual, byte, '9' as i64);
+                .icmp_imm_s(IntCC::SignedLessThanOrEqual, byte, '9' as i64);
         let is_digit = self.builder.ins().band(is_digit_lo, is_digit_hi);
-        let is_at = self.builder.ins().icmp_imm(IntCC::Equal, byte, '@' as i64);
+        let is_at = self
+            .builder
+            .ins()
+            .icmp_imm_s(IntCC::Equal, byte, '@' as i64);
         let is_alpha_lo =
             self.builder
                 .ins()
-                .icmp_imm(IntCC::SignedGreaterThanOrEqual, byte, 'A' as i64);
+                .icmp_imm_s(IntCC::SignedGreaterThanOrEqual, byte, 'A' as i64);
         let is_alpha_hi =
             self.builder
                 .ins()
-                .icmp_imm(IntCC::SignedLessThanOrEqual, byte, 'Z' as i64);
+                .icmp_imm_s(IntCC::SignedLessThanOrEqual, byte, 'Z' as i64);
         let is_alpha = self.builder.ins().band(is_alpha_lo, is_alpha_hi);
         let valid = self.builder.ins().bor(is_amp, is_digit);
         let valid = self.builder.ins().bor(valid, is_at);
@@ -231,7 +239,7 @@ impl<'a> CodeGen<'a> {
         let start_val = self.builder.use_var(self.start);
         self.builder
             .ins()
-            .store(MemFlags::new(), byte, start_val, self.tape_addr);
+            .store(MemFlagsData::new(), byte, start_val, self.tape_addr);
         // Move start and cursor to the right
         self.plus_var(self.start);
         self.plus_var(self.cursor);
@@ -276,8 +284,8 @@ impl<'a> CodeGen<'a> {
         let at_max = self
             .builder
             .ins()
-            .icmp_imm(IntCC::Equal, left_val, self.memory as i64 - 1);
-        let plus_one = self.builder.ins().iadd_imm(left_val, 1);
+            .icmp_imm_s(IntCC::Equal, left_val, self.memory as i64 - 1);
+        let plus_one = self.builder.ins().iadd_imm_s(left_val, 1);
         let zero = self.builder.ins().iconst(types::I64, 0);
         let one = self.builder.ins().iconst(types::I64, 1);
         let limit_val = self.builder.ins().select(at_max, zero, plus_one);
@@ -336,7 +344,7 @@ impl<'a> CodeGen<'a> {
         let done_block = self.builder.create_block();
         // Check stacks
         let cells_val = self.builder.use_var(self.cells);
-        let overflow = self.builder.ins().icmp_imm(
+        let overflow = self.builder.ins().icmp_imm_s(
             IntCC::UnsignedGreaterThanOrEqual,
             cells_val,
             self.memory as i64,
@@ -371,20 +379,20 @@ impl<'a> CodeGen<'a> {
         let blank = self.builder.ins().iconst(types::I8, '@' as i64);
         self.builder
             .ins()
-            .store(MemFlags::new(), blank, right_val, self.tape_addr);
+            .store(MemFlagsData::new(), blank, right_val, self.tape_addr);
         // new cell has been used
         self.plus_var(self.cells);
         self.check_memory();
         self.builder.ins().jump(done_block, &[]);
         // Move actual symbol and left--
         self.builder.switch_to_block(sym_block);
-        let symbol = self
-            .builder
-            .ins()
-            .load(types::I8, MemFlags::new(), left_val, self.tape_addr);
+        let symbol =
+            self.builder
+                .ins()
+                .load(types::I8, MemFlagsData::new(), left_val, self.tape_addr);
         self.builder
             .ins()
-            .store(MemFlags::new(), symbol, right_val, self.tape_addr);
+            .store(MemFlagsData::new(), symbol, right_val, self.tape_addr);
         self.dec_var(self.left);
         self.builder.ins().jump(done_block, &[]);
         self.builder.switch_to_block(done_block);
@@ -409,20 +417,20 @@ impl<'a> CodeGen<'a> {
         let blank = self.builder.ins().iconst(types::I8, '@' as i64);
         self.builder
             .ins()
-            .store(MemFlags::new(), blank, left_val, self.tape_addr);
+            .store(MemFlagsData::new(), blank, left_val, self.tape_addr);
         // new cell has been used
         self.plus_var(self.cells);
         self.check_memory();
         self.builder.ins().jump(done_block, &[]);
         // Move actual symbol and right++
         self.builder.switch_to_block(sym_block);
-        let symbol = self
-            .builder
-            .ins()
-            .load(types::I8, MemFlags::new(), right_val, self.tape_addr);
+        let symbol =
+            self.builder
+                .ins()
+                .load(types::I8, MemFlagsData::new(), right_val, self.tape_addr);
         self.builder
             .ins()
-            .store(MemFlags::new(), symbol, left_val, self.tape_addr);
+            .store(MemFlagsData::new(), symbol, left_val, self.tape_addr);
         self.inc_var(self.right);
         self.builder.ins().jump(done_block, &[]);
         self.builder.switch_to_block(done_block);
@@ -451,7 +459,7 @@ impl<'a> CodeGen<'a> {
         let right_val = self.builder.use_var(self.right);
         self.builder
             .ins()
-            .store(MemFlags::new(), symbol_val, right_val, self.tape_addr);
+            .store(MemFlagsData::new(), symbol_val, right_val, self.tape_addr);
     }
 
     fn read(&mut self) -> Value {
@@ -469,15 +477,19 @@ impl<'a> CodeGen<'a> {
         // @
         self.builder.switch_to_block(blank_block);
         let blank = self.builder.ins().iconst(types::I8, '@' as i64);
-        self.builder.ins().jump(done_block, &[blank]);
+        self.builder
+            .ins()
+            .jump(done_block, &[BlockArg::Value(blank)]);
         // top right stack symbol
         self.builder.switch_to_block(read_block);
         let right_val = self.builder.use_var(self.right);
-        let symbol = self
-            .builder
+        let symbol =
+            self.builder
+                .ins()
+                .load(types::I8, MemFlagsData::new(), right_val, self.tape_addr);
+        self.builder
             .ins()
-            .load(types::I8, MemFlags::new(), right_val, self.tape_addr);
-        self.builder.ins().jump(done_block, &[symbol]);
+            .jump(done_block, &[BlockArg::Value(symbol)]);
         // Return the value as a block parameter
         self.builder.switch_to_block(done_block);
         self.builder.block_params(done_block)[0]
@@ -636,7 +648,7 @@ impl<'a> CodeGen<'a> {
         self.builder.ins().return_(&[]);
 
         self.builder.seal_all_blocks();
-        self.builder.finalize();
+        self.builder.finalize(self.frontend_config);
         self.label_blocks
     }
 }
@@ -681,6 +693,7 @@ pub fn compile_program(
         string_addrs,
         builder,
         label_blocks: HashMap::new(),
+        frontend_config: isa.frontend_config(),
         write_sig,
         exit_sig,
         left: Variable::from_u32(0),

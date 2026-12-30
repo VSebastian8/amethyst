@@ -1,6 +1,7 @@
 use std::error::Error;
 use std::{collections::HashMap, rc::Rc};
 
+// TODO: migrate to gen-lsp-types
 use lsp_server::{Connection, ExtractError, Message, Notification, Request, RequestId, Response};
 use lsp_types::{
     notification::{DidChangeTextDocument, DidOpenTextDocument, Notification as _},
