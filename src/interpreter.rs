@@ -36,6 +36,7 @@ impl Interpreter {
         let Ast {
             automata,
             errors: syntax_errors,
+            ..
         } = program;
         let ir = flatten_automata(automata);
         let errors: Vec<_> = syntax_errors
@@ -63,6 +64,7 @@ impl Interpreter {
         let Ast {
             automata,
             errors: syntax_errors,
+            ..
         } = program;
         if automaton.as_ref() == "main"
             && automata

@@ -1,4 +1,6 @@
-automaton hello(util.move_4 as move) {
+gem greet;
+geode util.moves;
+automaton hello(util.moves.move_4 as move, greet.greet as greet) {
     initial state first -> move.input;
     state move.output {
         _ / &, L -> q3;

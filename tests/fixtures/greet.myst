@@ -1,0 +1,5 @@
+geode util;
+automaton greet(util.moves.move_2 as m2) {
+    initial state greet_0 {
+    }
+}

@@ -145,6 +145,8 @@ impl Lexer {
             "accept" => Token::Accept,
             "reject" => Token::Reject,
             "as" => Token::As,
+            "geode" => Token::Geode,
+            "gem" => Token::Gem,
             _ => {
                 let desc = mem::replace(&mut self.description, String::new());
                 Token::Ident(word.into(), desc.trim().into())

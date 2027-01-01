@@ -1,6 +1,7 @@
 use std::rc::Rc;
 
 use crate::cst::*;
+use crate::cst::{Automaton, Gem, Geode};
 use crate::token::Token::*;
 use crate::token::*;
 
@@ -151,18 +152,18 @@ impl Serializer {
 
     fn serialize_component(&mut self, component: Component) {
         let Component {
+            geode,
             gem,
-            module,
             blueprint,
             alias,
             w,
         } = component;
-        if let Some(gem) = gem {
-            self.0.push(Ident(gem, "".into()));
+        if let Some(geode) = geode {
+            self.0.push(Ident(geode, "".into()));
             self.0.push(Dot);
         }
-        if let Some(module) = module {
-            self.0.push(Ident(module, "".into()));
+        if let Some(gem) = gem {
+            self.0.push(Ident(gem, "".into()));
             self.0.push(Dot);
         }
         self.0.push(Ident(blueprint, "".into()));
@@ -189,18 +190,36 @@ impl Serializer {
     fn serialize_cst(&mut self, cst: Cst) {
         for a in cst {
             match a {
-                AutomatonScope::Whitespace => self.0.push(Whitespace),
-                AutomatonScope::Newline => self.0.push(Newline),
-                AutomatonScope::LineComment(x) => self.0.push(LineComment(x)),
-                AutomatonScope::BlockComment(x) => self.0.push(BlockComment(x)),
-                AutomatonScope::ErrorTokens(et) => self.serialize_error(et),
-                AutomatonScope::Automaton { name, desc, w } => {
+                GlobalScope::Whitespace => self.0.push(Whitespace),
+                GlobalScope::Newline => self.0.push(Newline),
+                GlobalScope::LineComment(x) => self.0.push(LineComment(x)),
+                GlobalScope::BlockComment(x) => self.0.push(BlockComment(x)),
+                GlobalScope::ErrorTokens(et) => self.serialize_error(et),
+                GlobalScope::Automaton(Automaton { name, desc, w }) => {
                     self.0.push(Automaton);
                     self.wtoks(w);
                     self.0.push(Ident(name, desc));
                 }
-                AutomatonScope::Components(scope) => self.serialize_components(scope),
-                AutomatonScope::States(scope) => self.serialize_states(scope),
+                GlobalScope::Components(scope) => self.serialize_components(scope),
+                GlobalScope::States(scope) => self.serialize_states(scope),
+                GlobalScope::Geode(Geode { geode, gem, w }) => {
+                    self.0.push(Geode);
+                    self.wtoks(w[0]);
+                    self.0.push(Ident(geode, "".into()));
+                    if let Some(gem) = gem {
+                        self.0.push(Dot);
+                        self.0.push(Ident(gem, "".into()));
+                    }
+                    self.wtoks(w[1]);
+                    self.0.push(Semicolon);
+                }
+                GlobalScope::Gem(Gem { gem, w }) => {
+                    self.0.push(Gem);
+                    self.wtoks(w[0]);
+                    self.0.push(Ident(gem, "".into()));
+                    self.wtoks(w[1]);
+                    self.0.push(Semicolon);
+                }
             }
         }
     }
@@ -326,43 +345,60 @@ fn format_components(scope: &Vec<ComponentScope>) -> Vec<ComponentScope> {
 
 pub fn format(cst: &Cst) -> Cst {
     let mut automata = vec![];
+    let mut imports = vec![];
     let mut first = true;
     let mut auto_dec = false;
     for a in cst {
-        if a == &AutomatonScope::Whitespace || a == &AutomatonScope::Newline {
-            continue;
-        }
-        if !auto_dec
-            || !(matches!(a, AutomatonScope::Components(_))
-                || matches!(a, AutomatonScope::States(_)))
-        {
-            auto_dec = false;
-            if !first {
-                automata.push(AutomatonScope::Newline);
+        match a {
+            GlobalScope::Whitespace | GlobalScope::Newline => {
+                continue;
             }
-        }
+            GlobalScope::Geode(Geode { geode, gem, w: _ }) => {
+                imports.push(GlobalScope::Geode(Geode {
+                    geode: geode.clone(),
+                    gem: gem.clone(),
+                    w: [1, 0],
+                }));
+                imports.push(GlobalScope::Newline);
+                continue;
+            }
+            GlobalScope::Gem(Gem { gem, w: _ }) => {
+                imports.push(GlobalScope::Gem(Gem {
+                    gem: gem.clone(),
+                    w: [1, 0],
+                }));
+                imports.push(GlobalScope::Newline);
+                continue;
+            }
+            GlobalScope::Components(_) if auto_dec => {}
+            GlobalScope::States(_) if auto_dec => {
+                auto_dec = false;
+                automata.push(GlobalScope::Whitespace);
+            }
+            _ => {
+                auto_dec = false;
+                if !first {
+                    automata.push(GlobalScope::Newline);
+                }
+            }
+        };
         first = false;
-        if auto_dec && matches!(a, AutomatonScope::States(_)) {
-            auto_dec = false;
-            automata.push(AutomatonScope::Whitespace);
-        }
         automata.push(match a {
-            AutomatonScope::Automaton { name, desc, .. } => {
+            GlobalScope::Automaton(Automaton { name, desc, .. }) => {
                 auto_dec = true;
-                AutomatonScope::Automaton {
+                GlobalScope::Automaton(Automaton {
                     name: name.clone(),
                     desc: desc.clone(),
                     w: 1,
-                }
+                })
             }
-            AutomatonScope::Components(scope) => {
-                AutomatonScope::Components(format_components(scope))
-            }
-            AutomatonScope::States(scope) => AutomatonScope::States(format_states(scope)),
+            GlobalScope::Components(scope) => GlobalScope::Components(format_components(scope)),
+            GlobalScope::States(scope) => GlobalScope::States(format_states(scope)),
             x => x.clone(),
         })
     }
-    automata
+    imports.extend(automata);
+    imports
 }
 
 #[cfg(test)]
@@ -414,14 +450,19 @@ mod tests {
     fn formatting() {
         let code = " 
 {- This does important work -}
-automaton   main ( core.hmm.ok  as  unused) {
+  geode   core.binary  ;
+automaton   main ( core.binary.add2  as  unused  ,   ok.hmm   as  unusued_2 )  {
     // Not really
 // But it's not formatted
     initial   state  ok err {
         {-   okk    -}
         X  / no formatting in error   hmmm ;
         A /   B,  R  ->  new.old  ; 0/1,L->kay;
-}}
+}} 
+
+         gem  ok ;
+
+
 ";
         let tokens = Lexer::new(code).tokenize();
         let cst = Parser::new(tokens).parse();
@@ -430,8 +471,10 @@ automaton   main ( core.hmm.ok  as  unused) {
         let code_formatted = stringify(serialized);
         assert_eq!(
             code_formatted,
-            "{- This does important work -}
-automaton main(core.hmm.ok as unused) {
+            "geode core.binary;
+gem ok;
+{- This does important work -}
+automaton main(core.binary.add2 as unused, ok.hmm as unusued_2) {
     // Not really
     // But it's not formatted
     initial state ok 

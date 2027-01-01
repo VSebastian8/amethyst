@@ -71,6 +71,8 @@ impl Desugarer {
             | Token::Symbol(_)
             | Token::Unknown(_) => 1,
             Token::As | Token::Arrow => 2,
+            Token::Gem => 3,
+            Token::Geode => 5,
             Token::State | Token::Accept | Token::Reject => 6,
             Token::Initial => 7,
             Token::Automaton => 9,
@@ -356,22 +358,22 @@ impl Desugarer {
 
     fn desugar_component(&mut self, component: cst::Component) -> ast::Component {
         let cst::Component {
+            geode,
             gem,
-            module,
             blueprint,
             alias,
             w,
         } = component;
-        let gem_from = self.col;
-        let module_from = gem_from
-            + if let Some(gem) = &gem {
-                gem.len() as u32 + 1
+        let geode_from = self.col;
+        let gem_from = geode_from
+            + if let Some(geode) = &geode {
+                geode.len() as u32 + 1
             } else {
                 0
             };
-        let blueprint_from = module_from
-            + if let Some(module) = &module {
-                module.len() as u32 + 1
+        let blueprint_from = gem_from
+            + if let Some(gem) = &gem {
+                gem.len() as u32 + 1
             } else {
                 0
             };
@@ -381,19 +383,19 @@ impl Desugarer {
         let alias_to = alias_from + alias.len() as u32;
         self.col = alias_to;
         ast::Component {
+            geode: geode.map(|name| StringInfo {
+                info: Info {
+                    line: self.line,
+                    from: geode_from,
+                    to: geode_from + name.len() as u32,
+                },
+                name,
+            }),
             gem: gem.map(|name| StringInfo {
                 info: Info {
                     line: self.line,
                     from: gem_from,
                     to: gem_from + name.len() as u32,
-                },
-                name,
-            }),
-            module: module.map(|name| StringInfo {
-                info: Info {
-                    line: self.line,
-                    from: module_from,
-                    to: module_from + name.len() as u32,
                 },
                 name,
             }),
@@ -506,18 +508,19 @@ impl Desugarer {
     pub fn desugar(mut self, cst: cst::Cst) -> ast::Ast {
         let mut last_automaton: Option<ast::Automaton> = None;
         let mut automata = vec![];
+        let mut imports = vec![];
         for a in cst {
             match a {
-                cst::AutomatonScope::Whitespace => self.desugar_whitespace(),
-                cst::AutomatonScope::Newline => {
+                cst::GlobalScope::Whitespace => self.desugar_whitespace(),
+                cst::GlobalScope::Newline => {
                     self.desugar_newline();
                 }
-                cst::AutomatonScope::LineComment(comment) => {
+                cst::GlobalScope::LineComment(comment) => {
                     self.desugar_line_comment(&comment);
                 }
-                cst::AutomatonScope::BlockComment(comment) => self.desugar_block_comment(&comment),
-                cst::AutomatonScope::ErrorTokens(err) => self.desugar_error(err),
-                cst::AutomatonScope::Automaton { name, desc, w } => {
+                cst::GlobalScope::BlockComment(comment) => self.desugar_block_comment(&comment),
+                cst::GlobalScope::ErrorTokens(err) => self.desugar_error(err),
+                cst::GlobalScope::Automaton(cst::Automaton { name, desc, w }) => {
                     if let Some(automaton) = last_automaton.take() {
                         self.errors.push(ErrorInfo {
                             error: Error::Missing {
@@ -543,7 +546,7 @@ impl Desugarer {
                         states: vec![],
                     })
                 }
-                cst::AutomatonScope::Components(components) => {
+                cst::GlobalScope::Components(components) => {
                     if let Some(ref mut automaton) = last_automaton {
                         automaton
                             .components
@@ -562,7 +565,7 @@ impl Desugarer {
                         self.desugar_components(components);
                     }
                 }
-                cst::AutomatonScope::States(states) => {
+                cst::GlobalScope::States(states) => {
                     if let Some(mut automaton) = last_automaton.take() {
                         automaton.states.extend(self.desugar_states(states));
                         automata.push(automaton);
@@ -580,11 +583,84 @@ impl Desugarer {
                         self.desugar_states(states);
                     }
                 }
+                cst::GlobalScope::Geode(cst::Geode { geode, gem, w }) => {
+                    if last_automaton.is_some() {
+                        self.errors.push(ErrorInfo {
+                            error: Error::Unexpected {
+                                expected: "automaton states".into(),
+                                token: Token::Geode,
+                            },
+                            info: Some(Info {
+                                line: self.line,
+                                from: self.col,
+                                to: self.col + 5,
+                            }),
+                        })
+                    }
+                    let geode_from = self.col + 5 + w[0];
+                    let geode_to = geode_from + geode.len() as u32;
+                    self.col = geode_to;
+                    let ast_gem = gem.map(|g| {
+                        let gem_from = geode_to + 1;
+                        let gem_to = gem_from + g.len() as u32;
+                        self.col = gem_to;
+                        StringInfo {
+                            name: g,
+                            info: Info {
+                                line: self.line,
+                                from: gem_from,
+                                to: gem_to,
+                            },
+                        }
+                    });
+                    imports.push(ast::Import {
+                        geode: Some(StringInfo {
+                            name: geode,
+                            info: Info {
+                                line: self.line,
+                                from: geode_from,
+                                to: geode_to,
+                            },
+                        }),
+                        gem: ast_gem,
+                    });
+                    self.col += w[1] + 1;
+                }
+                cst::GlobalScope::Gem(cst::Gem { gem, w }) => {
+                    if last_automaton.is_some() {
+                        self.errors.push(ErrorInfo {
+                            error: Error::Unexpected {
+                                expected: "automaton states".into(),
+                                token: Token::Gem,
+                            },
+                            info: Some(Info {
+                                line: self.line,
+                                from: self.col,
+                                to: self.col + 3,
+                            }),
+                        })
+                    }
+                    let gem_from = self.col + 3 + w[0];
+                    let gem_to = gem_from + gem.len() as u32;
+                    imports.push(ast::Import {
+                        geode: None,
+                        gem: Some(StringInfo {
+                            name: gem,
+                            info: Info {
+                                line: self.line,
+                                from: gem_from,
+                                to: gem_to,
+                            },
+                        }),
+                    });
+                    self.col = gem_to + w[1] + 1;
+                }
             }
         }
         Desugarer::add_sink_states(&mut automata);
         ast::Ast {
             automata,
+            imports,
             errors: self.errors,
         }
     }
@@ -992,20 +1068,36 @@ mod tests {
     fn desugar_automaton() {
         let desugarer = Desugarer::new();
         // -- Some comment
+        // geode core.binary;
+        // gem other;
+        // -- Other comment
         // automaton main huh (x as y) what
         // {{- First state -}
         //   accept state ok; oops ?
         // }
         let cst = vec![
-            cst::AutomatonScope::LineComment(" Some comment\n".into()),
-            cst::AutomatonScope::Newline,
-            cst::AutomatonScope::Automaton {
+            cst::GlobalScope::LineComment(" Some comment\n".into()),
+            cst::GlobalScope::Newline,
+            cst::GlobalScope::Geode(cst::Geode {
+                geode: "core".into(),
+                gem: Some("binary".into()),
+                w: [1, 0],
+            }),
+            cst::GlobalScope::Newline,
+            cst::GlobalScope::Gem(cst::Gem {
+                gem: "other".into(),
+                w: [1, 0],
+            }),
+            cst::GlobalScope::Newline,
+            cst::GlobalScope::LineComment(" Other comment\n".into()),
+            cst::GlobalScope::Newline,
+            cst::GlobalScope::Automaton(cst::Automaton {
                 name: "main".into(),
                 desc: " Some comment\n".into(),
                 w: 1,
-            },
-            cst::AutomatonScope::Whitespace,
-            cst::AutomatonScope::ErrorTokens(cst::ErrorTokens {
+            }),
+            cst::GlobalScope::Whitespace,
+            cst::GlobalScope::ErrorTokens(cst::ErrorTokens {
                 error: Error::Unexpected {
                     expected: "keyword `automaton`".into(),
                     token: Ident("huh".into(), "".into()),
@@ -1013,14 +1105,14 @@ mod tests {
                 location: Some(0),
                 tokens: vec![Ident("huh".into(), "".into()), Whitespace],
             }),
-            cst::AutomatonScope::Components(vec![cst::ComponentScope::Component(cst::Component {
-                gem: None,
-                module: Some("z".into()),
+            cst::GlobalScope::Components(vec![cst::ComponentScope::Component(cst::Component {
+                geode: None,
+                gem: Some("z".into()),
                 blueprint: "x".into(),
                 alias: "y".into(),
                 w: [1, 1],
             })]),
-            cst::AutomatonScope::ErrorTokens(cst::ErrorTokens {
+            cst::GlobalScope::ErrorTokens(cst::ErrorTokens {
                 error: Error::Unexpected {
                     expected: "keyword `automaton`".into(),
                     token: Ident("what".into(), "".into()),
@@ -1028,8 +1120,8 @@ mod tests {
                 location: Some(0),
                 tokens: vec![Ident("what".into(), "".into())],
             }),
-            cst::AutomatonScope::Newline,
-            cst::AutomatonScope::States(vec![
+            cst::GlobalScope::Newline,
+            cst::GlobalScope::States(vec![
                 cst::StateScope::BlockComment(" First state ".into()),
                 cst::StateScope::Newline,
                 cst::StateScope::Whitespace,
@@ -1059,17 +1151,17 @@ mod tests {
                     name: StringInfo {
                         name: "main".into(),
                         info: Info {
-                            line: 1,
+                            line: 4,
                             from: 10,
                             to: 14
                         }
                     },
                     components: vec![ast::Component {
-                        gem: None,
-                        module: Some(StringInfo {
+                        geode: None,
+                        gem: Some(StringInfo {
                             name: "z".into(),
                             info: Info {
-                                line: 1,
+                                line: 4,
                                 from: 20,
                                 to: 21
                             }
@@ -1077,7 +1169,7 @@ mod tests {
                         blueprint: StringInfo {
                             name: "x".into(),
                             info: Info {
-                                line: 1,
+                                line: 4,
                                 from: 22,
                                 to: 23
                             }
@@ -1085,7 +1177,7 @@ mod tests {
                         alias: StringInfo {
                             name: "y".into(),
                             info: Info {
-                                line: 1,
+                                line: 4,
                                 from: 27,
                                 to: 28
                             }
@@ -1095,7 +1187,7 @@ mod tests {
                         name: StringInfo {
                             name: "ok".into(),
                             info: Info {
-                                line: 3,
+                                line: 6,
                                 from: 15,
                                 to: 17
                             }
@@ -1105,6 +1197,37 @@ mod tests {
                     }],
                     desc: " Some comment\n".into()
                 }],
+                imports: vec![
+                    ast::Import {
+                        geode: Some(StringInfo {
+                            name: "core".into(),
+                            info: Info {
+                                line: 1,
+                                from: 6,
+                                to: 10
+                            }
+                        }),
+                        gem: Some(StringInfo {
+                            name: "binary".into(),
+                            info: Info {
+                                line: 1,
+                                from: 11,
+                                to: 17
+                            }
+                        })
+                    },
+                    ast::Import {
+                        geode: None,
+                        gem: Some(StringInfo {
+                            name: "other".into(),
+                            info: Info {
+                                line: 2,
+                                from: 4,
+                                to: 9
+                            }
+                        })
+                    }
+                ],
                 errors: vec![
                     ErrorInfo {
                         error: Error::Unexpected {
@@ -1112,7 +1235,7 @@ mod tests {
                             token: Ident("huh".into(), "".into())
                         },
                         info: Some(Info {
-                            line: 1,
+                            line: 4,
                             from: 15,
                             to: 18
                         })
@@ -1123,7 +1246,7 @@ mod tests {
                             token: Ident("what".into(), "".into())
                         },
                         info: Some(Info {
-                            line: 1,
+                            line: 4,
                             from: 29,
                             to: 33
                         })
@@ -1134,7 +1257,7 @@ mod tests {
                             token: Ident("oops".into(), "".into())
                         },
                         info: Some(Info {
-                            line: 3,
+                            line: 6,
                             from: 18,
                             to: 22
                         })

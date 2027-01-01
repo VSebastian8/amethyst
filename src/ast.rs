@@ -34,8 +34,8 @@ pub struct State {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Component {
+    pub geode: Option<StringInfo>,
     pub gem: Option<StringInfo>,
-    pub module: Option<StringInfo>,
     pub blueprint: StringInfo,
     pub alias: StringInfo,
 }
@@ -49,7 +49,14 @@ pub struct Automaton {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct Import {
+    pub geode: Option<StringInfo>,
+    pub gem: Option<StringInfo>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct Ast {
     pub automata: Vec<Automaton>,
+    pub imports: Vec<Import>,
     pub errors: Vec<ErrorInfo>,
 }

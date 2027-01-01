@@ -81,8 +81,8 @@ pub enum StateScope {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Component {
     // (ident.?)(ident.?)(ident) w* as w* (ident)
+    pub geode: Option<Rc<str>>,
     pub gem: Option<Rc<str>>,
-    pub module: Option<Rc<str>>,
     pub blueprint: Rc<str>,
     pub alias: Rc<str>,
     pub w: [u32; 2],
@@ -98,19 +98,40 @@ pub enum ComponentScope {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum AutomatonScope {
+pub struct Automaton {
+    // automaton w* (ident)
+    pub name: Rc<str>,
+    pub desc: Rc<str>,
+    pub w: u32,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Geode {
+    // geode w* (ident)(.ident?) w* ;
+    pub geode: Rc<str>,
+    pub gem: Option<Rc<str>>,
+    pub w: [u32; 2],
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Gem {
+    // gem w* (ident) w* ;
+    pub gem: Rc<str>,
+    pub w: [u32; 2],
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum GlobalScope {
     Whitespace,
     Newline,
     LineComment(Rc<str>),
     BlockComment(Rc<str>),
     ErrorTokens(ErrorTokens),
-    Automaton {
-        name: Rc<str>,
-        desc: Rc<str>,
-        w: u32,
-    },
+    Automaton(Automaton),
     Components(Vec<ComponentScope>),
     States(Vec<StateScope>),
+    Geode(Geode),
+    Gem(Gem),
 }
 
-pub type Cst = Vec<AutomatonScope>;
+pub type Cst = Vec<GlobalScope>;

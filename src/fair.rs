@@ -261,16 +261,16 @@ impl FAIR {
     // It exists and there are no component cycles
     fn validate_automaton(
         &mut self,
-        gem_path: &Rc<str>,
+        geode_path: &Rc<str>,
         automaton: &StringInfo,
         automata: &HashMap<Rc<str>, HashMap<Rc<str>, Automaton>>,
         visited: &HashSet<Rc<str>>,
     ) -> Option<()> {
         let StringInfo { name, info } = automaton;
-        if !automata.contains_key(gem_path) {
+        if !automata.contains_key(geode_path) {
             return None;
         }
-        if !automata[gem_path].contains_key(name) {
+        if !automata[geode_path].contains_key(name) {
             self.errors.push(ErrorInfo {
                 error: Error::Unknown {
                     typ: "automaton".into(),
@@ -293,42 +293,43 @@ impl FAIR {
         Some(())
     }
 
-    fn get_gem_path(gem: &Option<StringInfo>, module: &Option<StringInfo>) -> Rc<str> {
+    fn get_gem_path(geode: &Option<StringInfo>, gem: &Option<StringInfo>) -> Rc<str> {
         format!(
             "{}{}{}",
-            gem.as_ref().map(|s| s.name.clone()).unwrap_or("".into()),
-            if gem.is_some() && module.is_some() {
+            geode.as_ref().map(|s| s.name.clone()).unwrap_or("".into()),
+            if geode.is_some() && gem.is_some() {
                 "."
             } else {
                 ""
             },
-            module.as_ref().map(|s| s.name.clone()).unwrap_or("".into())
+            gem.as_ref().map(|s| s.name.clone()).unwrap_or("".into())
         )
         .into()
     }
 
-    // Import needed gems
+    // Import needed geodes
     fn resolve_imports(
         &mut self,
+        geode: Option<StringInfo>,
         gem: Option<StringInfo>,
-        module: Option<StringInfo>,
         blueprint: &StringInfo,
         automata: &mut HashMap<Rc<str>, HashMap<Rc<str>, Automaton>>,
     ) {
-        let gem_path = FAIR::get_gem_path(&gem, &module);
-        if !automata.contains_key(&gem_path) {
-            // Import new gem.module
-            match gem::import_ast(&gem, module.as_ref().unwrap()) {
+        let geode_path = FAIR::get_gem_path(&geode, &gem);
+        if !automata.contains_key(&geode_path) {
+            // Import new geode.gem
+            match gem::import_ast(&geode, gem.as_ref().unwrap()) {
                 Ok(Ast {
                     automata: imported,
                     errors,
+                    ..
                 }) => {
                     self.errors.extend(errors);
                     let imported_automata: HashMap<Rc<str>, Automaton> = imported
                         .into_iter()
                         .map(|auto| (auto.name.name.clone(), auto))
                         .collect();
-                    automata.insert(gem_path.clone(), imported_automata);
+                    automata.insert(geode_path.clone(), imported_automata);
                 }
                 Err(error) => {
                     self.errors.push(error);
@@ -336,42 +337,38 @@ impl FAIR {
                 }
             }
         }
-        let components: Vec<_> = automata[&gem_path][&blueprint.name]
+        let components: Vec<_> = automata[&geode_path][&blueprint.name]
             .components
             .iter()
             .cloned()
             .map(
                 |Component {
+                     geode: c_geode,
                      gem: c_gem,
-                     module: c_module,
                      blueprint,
                      ..
                  }| {
-                    (
-                        c_gem.or(gem.clone()),
-                        c_module.or(module.clone()),
-                        blueprint,
-                    )
+                    (c_geode.or(geode.clone()), c_gem.or(gem.clone()), blueprint)
                 },
             )
             .collect();
-        for (gem, module, blueprint) in components {
-            self.resolve_imports(gem, module, &blueprint, automata);
+        for (geode, gem, blueprint) in components {
+            self.resolve_imports(geode, gem, &blueprint, automata);
         }
     }
 
     // Returns initial state, final states, and aliases
     fn add_automaton(
         &mut self,
+        geode: &Option<StringInfo>,
         gem: &Option<StringInfo>,
-        module: &Option<StringInfo>,
         automaton: &StringInfo,
         automata: &HashMap<Rc<str>, HashMap<Rc<str>, Automaton>>,
         visited: &mut HashSet<Rc<str>>,
         prefix: &Rc<str>,
     ) -> Option<(Rc<str>, Vec<(Rc<str>, bool)>, HashSet<Rc<str>>)> {
-        let gem_path = &FAIR::get_gem_path(gem, module);
-        self.validate_automaton(gem_path, automaton, automata, visited)?;
+        let geode_path = &FAIR::get_gem_path(geode, gem);
+        self.validate_automaton(geode_path, automaton, automata, visited)?;
         let StringInfo { name, info } = automaton;
         visited.insert(name.clone());
         // Recursively add components
@@ -379,15 +376,15 @@ impl FAIR {
         let mut comps_output: HashMap<Rc<str>, Vec<(Rc<str>, bool)>> = HashMap::new();
         let mut aliases: HashSet<Rc<str>> = HashSet::new();
         for Component {
+            geode: c_geode,
             gem: c_gem,
-            module: c_module,
             blueprint,
             alias:
                 StringInfo {
                     name: comp,
                     info: cinfo,
                 },
-        } in automata[gem_path][name].components.iter()
+        } in automata[geode_path][name].components.iter()
         {
             if aliases.contains(comp) {
                 self.errors.push(ErrorInfo {
@@ -401,16 +398,16 @@ impl FAIR {
             }
             aliases.insert(comp.clone());
             // Add component automaton
-            let comp_gem_path = FAIR::get_gem_path(
+            let comp_geode_path = FAIR::get_gem_path(
+                &geode.clone().or(c_geode.clone()),
                 &gem.clone().or(c_gem.clone()),
-                &module.clone().or(c_module.clone()),
             );
-            if !automata.contains_key(&comp_gem_path) {
+            if !automata.contains_key(&comp_geode_path) {
                 continue;
             }
             if let Some((comp_input, mut comp_outputs, _)) = self.add_automaton(
+                &geode.clone().or(c_geode.clone()),
                 &gem.clone().or(c_gem.clone()),
-                &module.clone().or(c_module.clone()),
                 &blueprint,
                 automata,
                 visited,
@@ -425,14 +422,14 @@ impl FAIR {
         }
         visited.remove(name);
         // Add shallow states, then full states
-        for state in automata[gem_path][name].states.iter() {
+        for state in automata[geode_path][name].states.iter() {
             self.add_shallow_state(prefix, state);
         }
-        for state in automata[gem_path][name].states.iter() {
+        for state in automata[geode_path][name].states.iter() {
             self.add_full_state(prefix, state, &comps_input, &comps_output, &aliases);
         }
         // Collect final states
-        let final_states = automata[gem_path][name]
+        let final_states = automata[geode_path][name]
             .states
             .iter()
             .flat_map(|state| match state.typ {
@@ -443,7 +440,7 @@ impl FAIR {
             .collect();
         // Check initial state validity
         let mut initial_state: Option<Rc<str>> = None;
-        if automata[gem_path][name].states.is_empty() {
+        if automata[geode_path][name].states.is_empty() {
             self.errors.push(ErrorInfo {
                 error: Error::NotAllowed {
                     reason: "Automaton without states".into(),
@@ -451,7 +448,7 @@ impl FAIR {
                 info: Some(info.clone()),
             });
         }
-        for state in automata[gem_path][name].states.iter() {
+        for state in automata[geode_path][name].states.iter() {
             if let StateType::State(comp, true, _) = &state.typ {
                 if comp.is_none() {
                     if initial_state.is_some() {
@@ -481,12 +478,12 @@ impl FAIR {
 
 pub fn flatten_automata(program: Vec<Automaton>) -> FAIR {
     let mut visited = HashSet::new();
-    let gem_automata: HashMap<Rc<str>, Automaton> = program
+    let geode_automata: HashMap<Rc<str>, Automaton> = program
         .iter()
         .cloned()
         .map(|auto| (auto.name.name.clone(), auto))
         .collect();
-    let mut automata: HashMap<Rc<str>, _> = HashMap::from_iter([("".into(), gem_automata)]);
+    let mut automata: HashMap<Rc<str>, _> = HashMap::from_iter([("".into(), geode_automata)]);
     let mut ir = FAIR::new();
     for automaton in program.iter() {
         ir.resolve_imports(None, None, &automaton.name, &mut automata);
@@ -511,11 +508,11 @@ pub fn flatten_automata(program: Vec<Automaton>) -> FAIR {
 
 pub fn flatten_automaton(program: Vec<Automaton>, automaton: Rc<str>) -> FAIR {
     let mut visited = HashSet::new();
-    let gem_automata: HashMap<Rc<str>, Automaton> = program
+    let geode_automata: HashMap<Rc<str>, Automaton> = program
         .into_iter()
         .map(|auto| (auto.name.name.clone(), auto))
         .collect();
-    let mut automata: HashMap<Rc<str>, _> = HashMap::from_iter([("".into(), gem_automata)]);
+    let mut automata: HashMap<Rc<str>, _> = HashMap::from_iter([("".into(), geode_automata)]);
     let mut ir = FAIR::new();
     if automata[""].contains_key(&automaton) {
         let automaton = automata[""][&automaton].name.clone();
@@ -634,8 +631,8 @@ mod tests {
             Automaton {
                 name: StringInfo::from("add"),
                 components: vec![Component {
+                    geode: None,
                     gem: None,
-                    module: None,
                     blueprint: StringInfo::from("move"),
                     alias: StringInfo::from("m"),
                 }],
@@ -712,14 +709,14 @@ mod tests {
                 name: StringInfo::from("main"),
                 components: vec![
                     Component {
+                        geode: None,
                         gem: None,
-                        module: None,
                         blueprint: StringInfo::from("add"),
                         alias: StringInfo::from("a1"),
                     },
                     Component {
+                        geode: None,
                         gem: None,
-                        module: None,
                         blueprint: StringInfo::from("add"),
                         alias: StringInfo::from("a2"),
                     },

@@ -21,6 +21,7 @@ pub fn read_and_compile(
     let Ast {
         automata,
         errors: syntax_errors,
+        ..
     } = match load_ast(input) {
         Ok(ast) => ast,
         Err(err) => return Err(vec![err]),

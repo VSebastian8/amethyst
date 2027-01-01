@@ -41,6 +41,7 @@ fn update_docs(docs: &mut Docs, uri: Url, code: String) {
     let Ast {
         errors: syntax_errors,
         automata,
+        ..
     } = Desugarer::new().desugar(cst.clone());
     let idents = extract_identifiers(&automata);
     let descs = extract_descriptions(&automata);
@@ -70,17 +71,17 @@ fn extract_identifiers(automata: &Vec<Automaton>) -> Vec<StringInfo> {
     for automaton in automata {
         idents.push(automaton.name.clone());
         for Component {
+            geode,
             gem,
-            module,
             blueprint,
             alias,
         } in &automaton.components
         {
+            if let Some(geode) = geode {
+                idents.push(geode.clone());
+            }
             if let Some(gem) = gem {
                 idents.push(gem.clone());
-            }
-            if let Some(module) = module {
-                idents.push(module.clone());
             }
             idents.push(blueprint.clone());
             idents.push(alias.clone());

@@ -1,12 +1,9 @@
 use std::rc::Rc;
 
-use crate::cst;
-use crate::cst::AutomatonScope;
-use crate::cst::ErrorTokens;
+use crate::cst::*;
 use crate::info::*;
 use crate::token::Token;
-use crate::token::Token::RBracket;
-use crate::token::Token::RParanthesis;
+
 pub struct Parser {
     tokens: Vec<Token>,
     pub errors: Vec<Error>,
@@ -107,15 +104,15 @@ impl Parser {
         }
     }
 
-    fn parse_move(&mut self) -> Result<cst::Move, Error> {
+    fn parse_move(&mut self) -> Result<Move, Error> {
         match self.advance() {
             Some(Token::Newline) => Err(Error::Missing {
                 expected: "move symbol".into(),
             }),
             Some(Token::Symbol(ch)) => match ch {
-                'L' => Ok(cst::Move::L),
-                'R' => Ok(cst::Move::R),
-                'N' => Ok(cst::Move::N),
+                'L' => Ok(Move::L),
+                'R' => Ok(Move::R),
+                'N' => Ok(Move::N),
                 _ => Err(Error::Unexpected {
                     token: Token::Symbol(*ch),
                     expected: "move symbol".into(),
@@ -169,7 +166,7 @@ impl Parser {
         }
     }
 
-    fn parse_transition(&mut self) -> Result<cst::Transition, Error> {
+    fn parse_transition(&mut self) -> Result<Transition, Error> {
         let read = self.parse_symbol()?;
         let w1 = self.parse_whitespace();
         self.expect(Token::Slash)?;
@@ -186,7 +183,7 @@ impl Parser {
         let w7 = self.parse_whitespace();
         self.finalize(Token::Semicolon)?;
 
-        Ok(cst::Transition {
+        Ok(Transition {
             read,
             write,
             mov,
@@ -195,10 +192,10 @@ impl Parser {
         })
     }
 
-    fn parse_transition_scope(&mut self) -> cst::TransitionScope {
+    fn parse_transition_scope(&mut self) -> TransitionScope {
         let start = self.pos;
         match self.advance() {
-            None => cst::TransitionScope::ErrorTokens(ErrorTokens {
+            None => TransitionScope::ErrorTokens(ErrorTokens {
                 error: Error::EOF {
                     expected: "`}`".into(),
                 },
@@ -206,11 +203,11 @@ impl Parser {
                 tokens: Vec::new(),
             }),
             Some(token) => match token {
-                Token::Whitespace => cst::TransitionScope::Whitespace,
-                Token::Newline => cst::TransitionScope::Newline,
-                Token::LineComment(msg) => cst::TransitionScope::LineComment(msg.clone()),
-                Token::BlockComment(msg) => cst::TransitionScope::BlockComment(msg.clone()),
-                Token::LBracket => cst::TransitionScope::ErrorTokens(ErrorTokens {
+                Token::Whitespace => TransitionScope::Whitespace,
+                Token::Newline => TransitionScope::Newline,
+                Token::LineComment(msg) => TransitionScope::LineComment(msg.clone()),
+                Token::BlockComment(msg) => TransitionScope::BlockComment(msg.clone()),
+                Token::LBracket => TransitionScope::ErrorTokens(ErrorTokens {
                     error: Error::NotAllowed {
                         reason: "Nested scope in transitions".into(),
                     },
@@ -220,8 +217,8 @@ impl Parser {
                 _ => {
                     self.pos -= 1;
                     match self.parse_transition() {
-                        Ok(transition) => cst::TransitionScope::Transition(transition),
-                        Err(error) => cst::TransitionScope::ErrorTokens(ErrorTokens {
+                        Ok(transition) => TransitionScope::Transition(transition),
+                        Err(error) => TransitionScope::ErrorTokens(ErrorTokens {
                             error,
                             location: Some(self.pos - start - 1),
                             tokens: self.recover(
@@ -236,13 +233,13 @@ impl Parser {
         }
     }
 
-    fn parse_transitions(&mut self) -> Vec<cst::TransitionScope> {
+    fn parse_transitions(&mut self) -> Vec<TransitionScope> {
         // Parse state transitions until }
         let mut transitions = Vec::new();
         loop {
             match self.peek() {
                 None => {
-                    transitions.push(cst::TransitionScope::ErrorTokens(ErrorTokens {
+                    transitions.push(TransitionScope::ErrorTokens(ErrorTokens {
                         error: Error::EOF {
                             expected: "`}`".into(),
                         },
@@ -263,7 +260,7 @@ impl Parser {
         transitions
     }
 
-    fn parse_final_state(&mut self) -> Result<cst::FinalState, Error> {
+    fn parse_final_state(&mut self) -> Result<FinalState, Error> {
         let accept = match self.peek() {
             Some(Token::Accept) => true,
             Some(Token::Reject) => false,
@@ -286,7 +283,7 @@ impl Parser {
         let (state, desc) = self.parse_ident()?;
         let w3 = self.parse_whitespace();
         self.finalize(Token::Semicolon)?;
-        Ok(cst::FinalState {
+        Ok(FinalState {
             accept,
             state,
             desc,
@@ -295,7 +292,7 @@ impl Parser {
     }
 
     // Transition / Arrow state
-    fn parse_transition_state(&mut self) -> Result<cst::StateScope, Error> {
+    fn parse_transition_state(&mut self) -> Result<StateScope, Error> {
         let initial = match self.peek() {
             Some(&Token::Initial) => {
                 self.advance();
@@ -316,7 +313,7 @@ impl Parser {
                 let (new_state, new_parent, _) = self.parse_state_name()?;
                 let w5 = self.parse_whitespace();
                 self.finalize(Token::Semicolon)?;
-                Ok(cst::StateScope::ArrowState(cst::ArrowState {
+                Ok(StateScope::ArrowState(ArrowState {
                     initial,
                     state: (state, parent),
                     new_state: (new_state, new_parent),
@@ -324,7 +321,7 @@ impl Parser {
                     w: [w1, w2, w3, w4, w5].into(),
                 }))
             }
-            _ => Ok(cst::StateScope::TransitionState(cst::TransitionState {
+            _ => Ok(StateScope::TransitionState(TransitionState {
                 initial,
                 state: (state, parent),
                 desc,
@@ -333,10 +330,10 @@ impl Parser {
         }
     }
 
-    fn parse_state_scope(&mut self) -> cst::StateScope {
+    fn parse_state_scope(&mut self) -> StateScope {
         let start = self.pos;
         match self.advance() {
-            None => cst::StateScope::ErrorTokens(ErrorTokens {
+            None => StateScope::ErrorTokens(ErrorTokens {
                 error: Error::EOF {
                     expected: "`}`".into(),
                 },
@@ -344,16 +341,16 @@ impl Parser {
                 tokens: Vec::new(),
             }),
             Some(token) => match token {
-                Token::Whitespace => cst::StateScope::Whitespace,
-                Token::Newline => cst::StateScope::Newline,
-                Token::LineComment(msg) => cst::StateScope::LineComment(msg.clone()),
-                Token::BlockComment(msg) => cst::StateScope::BlockComment(msg.clone()),
-                Token::LBracket => cst::StateScope::Transitions(self.parse_transitions()),
+                Token::Whitespace => StateScope::Whitespace,
+                Token::Newline => StateScope::Newline,
+                Token::LineComment(msg) => StateScope::LineComment(msg.clone()),
+                Token::BlockComment(msg) => StateScope::BlockComment(msg.clone()),
+                Token::LBracket => StateScope::Transitions(self.parse_transitions()),
                 Token::Accept | Token::Reject => {
                     self.pos -= 1;
                     match self.parse_final_state() {
-                        Ok(state) => cst::StateScope::FinalState(state),
-                        Err(error) => cst::StateScope::ErrorTokens(ErrorTokens {
+                        Ok(state) => StateScope::FinalState(state),
+                        Err(error) => StateScope::ErrorTokens(ErrorTokens {
                             error,
                             location: Some(self.pos - start - 1),
                             tokens: self.recover(
@@ -368,7 +365,7 @@ impl Parser {
                     self.pos -= 1;
                     match self.parse_transition_state() {
                         Ok(state) => state,
-                        Err(error) => cst::StateScope::ErrorTokens(ErrorTokens {
+                        Err(error) => StateScope::ErrorTokens(ErrorTokens {
                             error,
                             location: Some(self.pos - start - 1),
                             tokens: self.recover(
@@ -383,13 +380,13 @@ impl Parser {
         }
     }
 
-    fn parse_states(&mut self) -> Vec<cst::StateScope> {
+    fn parse_states(&mut self) -> Vec<StateScope> {
         // Parse automata states until }
         let mut states = Vec::new();
         loop {
             match self.peek() {
                 None => {
-                    states.push(cst::StateScope::ErrorTokens(ErrorTokens {
+                    states.push(StateScope::ErrorTokens(ErrorTokens {
                         error: Error::EOF {
                             expected: "`}`".into(),
                         },
@@ -410,7 +407,7 @@ impl Parser {
         states
     }
 
-    fn parse_component(&mut self) -> Result<cst::Component, Error> {
+    fn parse_component(&mut self) -> Result<Component, Error> {
         let first = self.parse_ident()?.0;
         let mut second = None;
         if self.peek() == Some(&Token::Dot) {
@@ -426,24 +423,24 @@ impl Parser {
         self.expect(Token::As)?;
         let w2 = self.parse_whitespace();
         let alias = self.parse_ident()?.0;
-        let (gem, module, blueprint) = match (second, third) {
-            (Some(module), Some(blueprint)) => (Some(first), Some(module), blueprint),
+        let (geode, gem, blueprint) = match (second, third) {
+            (Some(gem), Some(blueprint)) => (Some(first), Some(gem), blueprint),
             (Some(blueprint), None) => (None, Some(first), blueprint),
             (_, _) => (None, None, first),
         };
-        Ok(cst::Component {
+        Ok(Component {
+            geode,
             gem,
-            module,
             blueprint,
             alias,
             w: [w1, w2].into(),
         })
     }
 
-    fn parse_component_scope(&mut self) -> cst::ComponentScope {
+    fn parse_component_scope(&mut self) -> ComponentScope {
         let start = self.pos;
         match self.advance() {
-            None => cst::ComponentScope::ErrorTokens(ErrorTokens {
+            None => ComponentScope::ErrorTokens(ErrorTokens {
                 error: Error::EOF {
                     expected: "`)`".into(),
                 },
@@ -451,10 +448,10 @@ impl Parser {
                 tokens: Vec::new(),
             }),
             Some(token) => match token {
-                Token::Whitespace => cst::ComponentScope::Whitespace,
-                Token::Newline => cst::ComponentScope::Newline,
+                Token::Whitespace => ComponentScope::Whitespace,
+                Token::Newline => ComponentScope::Newline,
                 Token::LineComment(_) | Token::BlockComment(_) => {
-                    cst::ComponentScope::ErrorTokens(ErrorTokens {
+                    ComponentScope::ErrorTokens(ErrorTokens {
                         error: Error::NotAllowed {
                             reason: "comment inside component list".into(),
                         },
@@ -462,12 +459,12 @@ impl Parser {
                         tokens: vec![token.clone()],
                     })
                 }
-                Token::Comma => cst::ComponentScope::Comma,
+                Token::Comma => ComponentScope::Comma,
                 _ => {
                     self.pos -= 1;
                     match self.parse_component() {
-                        Ok(component) => cst::ComponentScope::Component(component),
-                        Err(error) => cst::ComponentScope::ErrorTokens(ErrorTokens {
+                        Ok(component) => ComponentScope::Component(component),
+                        Err(error) => ComponentScope::ErrorTokens(ErrorTokens {
                             error,
                             location: Some(self.pos - start - 1),
                             tokens: self.recover(
@@ -488,13 +485,13 @@ impl Parser {
         }
     }
 
-    fn parse_components(&mut self) -> Vec<cst::ComponentScope> {
+    fn parse_components(&mut self) -> Vec<ComponentScope> {
         // Parse automata components until ) / {
         let mut components = Vec::new();
         loop {
             match self.peek() {
                 None => {
-                    components.push(cst::ComponentScope::ErrorTokens(ErrorTokens {
+                    components.push(ComponentScope::ErrorTokens(ErrorTokens {
                         error: Error::EOF {
                             expected: "`)`".into(),
                         },
@@ -504,7 +501,7 @@ impl Parser {
                     break;
                 }
                 Some(&Token::LBracket) => {
-                    components.push(cst::ComponentScope::ErrorTokens(ErrorTokens {
+                    components.push(ComponentScope::ErrorTokens(ErrorTokens {
                         error: Error::Missing {
                             expected: "`)`".into(),
                         },
@@ -525,17 +522,44 @@ impl Parser {
         components
     }
 
-    fn parse_automaton(&mut self) -> Result<AutomatonScope, Error> {
+    fn parse_automaton(&mut self) -> Result<Automaton, Error> {
         self.expect(Token::Automaton)?;
         let w = self.parse_whitespace();
         let (name, desc) = self.parse_ident()?;
-        Ok(cst::AutomatonScope::Automaton { name, desc, w })
+        Ok(Automaton { name, desc, w })
     }
 
-    fn parse_automaton_scope(&mut self) -> AutomatonScope {
+    fn parse_geode(&mut self) -> Result<Geode, Error> {
+        let w1 = self.parse_whitespace();
+        let (geode, _) = self.parse_ident()?;
+        let gem = if self.peek() == Some(&Token::Dot) {
+            self.expect(Token::Dot)?;
+            let (name, _) = self.parse_ident()?;
+            Some(name)
+        } else {
+            None
+        };
+        let w2 = self.parse_whitespace();
+        self.expect(Token::Semicolon)?;
+        Ok(Geode {
+            geode,
+            gem,
+            w: [w1, w2],
+        })
+    }
+
+    fn parse_gem(&mut self) -> Result<Gem, Error> {
+        let w1 = self.parse_whitespace();
+        let (gem, _) = self.parse_ident()?;
+        let w2 = self.parse_whitespace();
+        self.expect(Token::Semicolon)?;
+        Ok(Gem { gem, w: [w1, w2] })
+    }
+
+    fn parse_global_scope(&mut self) -> GlobalScope {
         let start = self.pos;
         match self.advance() {
-            None => cst::AutomatonScope::ErrorTokens(ErrorTokens {
+            None => GlobalScope::ErrorTokens(ErrorTokens {
                 error: Error::EOF {
                     expected: "automaton declaration".into(),
                 },
@@ -543,33 +567,69 @@ impl Parser {
                 tokens: Vec::new(),
             }),
             Some(token) => match token {
-                Token::Whitespace => cst::AutomatonScope::Whitespace,
-                Token::Newline => cst::AutomatonScope::Newline,
-                Token::LineComment(x) => cst::AutomatonScope::LineComment(x.clone()),
-                Token::BlockComment(x) => cst::AutomatonScope::BlockComment(x.clone()),
-                Token::LParanthesis => cst::AutomatonScope::Components(self.parse_components()),
-                Token::LBracket => cst::AutomatonScope::States(self.parse_states()),
-                RParanthesis => cst::AutomatonScope::ErrorTokens(ErrorTokens {
+                Token::Whitespace => GlobalScope::Whitespace,
+                Token::Newline => GlobalScope::Newline,
+                Token::LineComment(x) => GlobalScope::LineComment(x.clone()),
+                Token::BlockComment(x) => GlobalScope::BlockComment(x.clone()),
+                Token::LParanthesis => GlobalScope::Components(self.parse_components()),
+                Token::LBracket => GlobalScope::States(self.parse_states()),
+                Token::RParanthesis => GlobalScope::ErrorTokens(ErrorTokens {
                     error: Error::Unexpected {
                         expected: "automata declaration".into(),
-                        token: RParanthesis,
+                        token: Token::RParanthesis,
                     },
                     location: Some(0),
-                    tokens: vec![RParanthesis],
+                    tokens: vec![Token::RParanthesis],
                 }),
-                RBracket => cst::AutomatonScope::ErrorTokens(ErrorTokens {
+                Token::RBracket => GlobalScope::ErrorTokens(ErrorTokens {
                     error: Error::Unexpected {
                         expected: "automata declaration".into(),
-                        token: RBracket,
+                        token: Token::RBracket,
                     },
                     location: Some(0),
-                    tokens: vec![RBracket],
+                    tokens: vec![Token::RBracket],
                 }),
+                Token::Geode => match self.parse_geode() {
+                    Ok(geode) => GlobalScope::Geode(geode),
+                    Err(error) => GlobalScope::ErrorTokens(ErrorTokens {
+                        error,
+                        location: Some(self.pos - start - 1),
+                        tokens: self.recover(
+                            start,
+                            &[Token::Semicolon],
+                            &[
+                                Token::Newline,
+                                Token::LBracket,
+                                Token::RBracket,
+                                Token::LParanthesis,
+                                Token::RParanthesis,
+                            ],
+                        ),
+                    }),
+                },
+                Token::Gem => match self.parse_gem() {
+                    Ok(gem) => GlobalScope::Gem(gem),
+                    Err(error) => GlobalScope::ErrorTokens(ErrorTokens {
+                        error,
+                        location: Some(self.pos - start - 1),
+                        tokens: self.recover(
+                            start,
+                            &[Token::Semicolon],
+                            &[
+                                Token::Newline,
+                                Token::LBracket,
+                                Token::RBracket,
+                                Token::LParanthesis,
+                                Token::RParanthesis,
+                            ],
+                        ),
+                    }),
+                },
                 _ => {
                     self.pos -= 1;
                     match self.parse_automaton() {
-                        Ok(automaton) => automaton,
-                        Err(error) => cst::AutomatonScope::ErrorTokens(ErrorTokens {
+                        Ok(automaton) => GlobalScope::Automaton(automaton),
+                        Err(error) => GlobalScope::ErrorTokens(ErrorTokens {
                             error,
                             location: Some(self.pos - start - 1),
                             tokens: self.recover(
@@ -590,7 +650,7 @@ impl Parser {
         }
     }
 
-    pub fn parse(mut self) -> cst::Cst {
+    pub fn parse(mut self) -> Cst {
         // Parse automata until EOF
         let mut automata = Vec::new();
         loop {
@@ -599,7 +659,7 @@ impl Parser {
                     break;
                 }
                 _ => {
-                    automata.push(self.parse_automaton_scope());
+                    automata.push(self.parse_global_scope());
                 }
             }
         }
@@ -610,7 +670,7 @@ impl Parser {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cst::*;
+    use crate::cst;
     use Token::*;
 
     #[test]
@@ -874,8 +934,8 @@ mod tests {
             scope,
             vec![
                 ComponentScope::Component(Component {
-                    gem: Some("core".into()),
-                    module: Some("mod".into()),
+                    geode: Some("core".into()),
+                    gem: Some("mod".into()),
                     blueprint: "some".into(),
                     alias: "other".into(),
                     w: [1, 2].into()
@@ -903,7 +963,7 @@ mod tests {
     }
 
     #[test]
-    fn automaton() {
+    fn parse_automaton() {
         let tokens = vec![
             Automaton,
             Whitespace,
@@ -953,30 +1013,30 @@ mod tests {
         assert_eq!(
             scope,
             vec![
-                AutomatonScope::Automaton {
+                GlobalScope::Automaton(cst::Automaton {
                     name: "main".into(),
                     desc: "entry\npoint".into(),
                     w: 2
-                },
-                AutomatonScope::Newline,
-                AutomatonScope::Components(vec![
+                }),
+                GlobalScope::Newline,
+                GlobalScope::Components(vec![
                     ComponentScope::Component(Component {
+                        geode: None,
                         gem: None,
-                        module: None,
                         blueprint: "add".into(),
                         alias: "a1".into(),
                         w: [0, 0].into()
                     }),
                     ComponentScope::Comma,
                     ComponentScope::Component(Component {
+                        geode: None,
                         gem: None,
-                        module: None,
                         blueprint: "other_auto".into(),
                         alias: "unused".into(),
                         w: [0, 0].into()
                     })
                 ]),
-                AutomatonScope::States(vec![
+                GlobalScope::States(vec![
                     StateScope::TransitionState(TransitionState {
                         initial: true,
                         state: ("start".into(), None),
@@ -1009,6 +1069,74 @@ mod tests {
     }
 
     #[test]
+    fn parse_imports() {
+        let tokens = vec![
+            Geode,
+            Whitespace,
+            Whitespace,
+            Ident("core".into(), "".into()),
+            Dot,
+            Ident("add".into(), "".into()),
+            Semicolon,
+            Newline,
+            Automaton,
+            Whitespace,
+            Whitespace,
+            Ident("main".into(), "entry\npoint".into()),
+            Newline,
+            LParanthesis,
+            RParanthesis,
+            LBracket,
+            RBracket,
+            Whitespace,
+            Gem,
+            Whitespace,
+            Ident("other_gem_2".into(), "irrelevant".into()),
+            Whitespace,
+            Whitespace,
+            Semicolon,
+            LineComment("import entire geode".into()),
+            Newline,
+            Geode,
+            Ident("core".into(), "".into()),
+            Semicolon,
+        ];
+        let parser = Parser::new(tokens);
+        let scope = parser.parse();
+        assert_eq!(
+            scope,
+            vec![
+                GlobalScope::Geode(cst::Geode {
+                    geode: "core".into(),
+                    gem: Some("add".into()),
+                    w: [2, 0]
+                }),
+                GlobalScope::Newline,
+                GlobalScope::Automaton(cst::Automaton {
+                    name: "main".into(),
+                    desc: "entry\npoint".into(),
+                    w: 2
+                }),
+                GlobalScope::Newline,
+                GlobalScope::Components(vec![]),
+                GlobalScope::States(vec![]),
+                GlobalScope::Whitespace,
+                GlobalScope::Gem(cst::Gem {
+                    gem: "other_gem_2".into(),
+                    w: [1, 2]
+                }),
+                GlobalScope::LineComment("import entire geode".into()),
+                GlobalScope::Newline,
+                GlobalScope::Geode(cst::Geode {
+                    geode: "core".into(),
+                    gem: None,
+                    w: [0, 0]
+                })
+            ]
+        )
+    }
+
+    #[test]
     fn error_components() {
         let tokens = vec![
             Automaton,
@@ -1030,12 +1158,12 @@ mod tests {
         assert_eq!(
             scope,
             vec![
-                AutomatonScope::Automaton {
+                GlobalScope::Automaton(cst::Automaton {
                     name: "ok".into(),
                     desc: "".into(),
                     w: 0
-                },
-                AutomatonScope::Components(vec![
+                }),
+                GlobalScope::Components(vec![
                     ComponentScope::ErrorTokens(ErrorTokens {
                         error: Error::Unexpected {
                             expected: "keyword `as`".into(),
@@ -1061,7 +1189,7 @@ mod tests {
                         ]
                     })
                 ]),
-                AutomatonScope::States(vec![])
+                GlobalScope::States(vec![])
             ]
         );
     }
